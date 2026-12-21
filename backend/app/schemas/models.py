@@ -919,6 +919,26 @@ class BrandAccountReviewIn(BaseModel):
     note: str = Field(default="", max_length=1000)
 
 
+class BrandMembershipInviteIn(BaseModel):
+    email: EmailStr
+    role: Literal["admin", "campaign_manager", "analyst", "viewer"] = "viewer"
+
+
+class BrandMembershipUpdateIn(BaseModel):
+    role: Literal["admin", "campaign_manager", "analyst", "viewer"] | None = None
+    status: Literal["active", "revoked"] | None = None
+
+
+class BrandMembershipOut(BaseModel):
+    id: str
+    user_id: str
+    name: str
+    email: str
+    role: str
+    status: str
+    created_at: datetime
+
+
 class BrandCampaignIn(BaseModel):
     brand_account_id: str | None = None
     website_id: str | None = None

@@ -255,10 +255,11 @@ See `docs/MINUTEWAY_IMPLEMENTATION_PROGRESS.md` for current verification and the
 
 Added Alembic revisions are `brandcreator003` through `brandcreator005`. Registration, workspace
 authorization, password recovery, buyer isolation, search filters, shortlists, notification
-persistence, campaign editing/activity and completion have focused backend coverage. These changes
-do not complete all requested Brand/Creator workspace pages or the remaining roadmap: team
-membership/invitations, richer analytics, fuller Creator account/reporting/settings, end-to-end
-browser acceptance and real Meta integration are still open. No Instagram metrics or real Meta
+persistence, campaign editing/activity and completion have focused backend coverage. Brand team
+membership/invitations now support persisted invite, accept, decline, role update and revoke flows
+for existing MinuteWay accounts. These changes do not complete all requested Brand/Creator
+workspace pages or the remaining roadmap: richer analytics, fuller Creator account/reporting/settings,
+end-to-end browser acceptance and real Meta integration are still open. No Instagram metrics or real Meta
 connection are claimed.
 
 ## Next steps for the incoming agent

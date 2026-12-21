@@ -209,6 +209,10 @@ export default function BrandCollaboration() {
     return runAction(id, () => api.post(actionPath(`/brand/deliverables/${id}/promote`), {}))
   }
 
+  function completeCollaboration(row: CollaborationRecord) {
+    return runAction(row.id, () => api.post(actionPath(`/brand/collaborations/${row.id}/complete`)))
+  }
+
   function togglePlacement(value: string) {
     if (!form.placements.includes(value) && form.placements.length >= 4) {
       setErrorMessage('Choose up to four placements.')
@@ -437,6 +441,7 @@ export default function BrandCollaboration() {
                     <button className="btn btn-ghost btn-sm" disabled={busy === row.id} onClick={() => void respond(row, 'reject')}>Decline</button>
                   </> : null}
                   {['accepted', 'negotiating', 'agreement_pending', 'active'].includes(row.status) ? <button className="btn btn-ghost btn-sm" disabled={busy === row.id} onClick={() => void saveAgreement(row)}>{row.status === 'active' ? 'Update payment status' : 'Set agreement / payment'}</button> : null}
+                  {row.status === 'active' ? <button className="btn btn-primary btn-sm" disabled={busy === row.id} onClick={() => void completeCollaboration(row)}>Complete collaboration</button> : null}
                   {row.agreed_amount_paise !== null ? <span className="small">Agreed {formatINR(row.agreed_amount_paise)} · payment {row.payment_status}</span> : null}
                 </div>
                 {row.deliverables.map((item) => (

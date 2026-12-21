@@ -338,6 +338,7 @@ export function BrandLayout() {
         { to: '/brand', label: 'Overview', icon: 'grid', section: 'Marketing' },
         { to: '/brand/campaigns', label: 'Campaigns & creators', icon: 'badge', section: 'Marketing' },
         { to: '/brand/creators', label: 'Creator discovery', icon: 'search', section: 'Marketing' },
+        { to: '/brand/team', label: 'Team & invitations', icon: 'user', section: 'Marketing' },
         ...(seller ? [{ to: '/seller', label: 'Seller Commerce', icon: 'store' as const, section: 'Connected workspace' }] : []),
         { to: '/discover', label: 'Discover', icon: 'search', section: 'MinuteWay' },
       ]}

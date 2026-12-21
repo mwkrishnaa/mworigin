@@ -61,6 +61,7 @@ import CreatorCollaboration from './pages/customer/CreatorCollaboration'
 import AdminCampaigns from './pages/admin/Campaigns'
 import AdminBrands from './pages/admin/Brands'
 import BrandAuth from './pages/brand/Auth'
+import BrandTeam from './pages/brand/Team'
 import CreatorAuth from './pages/creator/Auth'
 import CreatorDiscovery from './pages/customer/CreatorDiscovery'
 import CreatorSocialPlatform from './pages/customer/CreatorSocialPlatform'
@@ -148,6 +149,7 @@ export default function App() {
         <Route index element={<BrandCollaboration />} />
         <Route path="campaigns" element={<BrandCollaboration />} />
         <Route path="creators" element={<BrandCollaboration />} />
+        <Route path="team" element={<BrandTeam />} />
       </Route>
 
       <Route path="creator" element={<RequireAuth roles={['creator', 'seller']} loginPath="/creator/login"><CreatorLayout /></RequireAuth>}>

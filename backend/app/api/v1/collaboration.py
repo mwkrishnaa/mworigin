@@ -28,6 +28,9 @@ from app.schemas.models import (
     BrandAccountCreateIn,
     BrandAccountOut,
     BrandCampaignIn,
+    BrandMembershipInviteIn,
+    BrandMembershipOut,
+    BrandMembershipUpdateIn,
     CollaborationAgreementIn,
     CollaborationApplyIn,
     CollaborationRespondIn,
@@ -416,6 +419,165 @@ def get_brand_account(brand_account_id: str, user: CurrentUser, db: Session = De
         db, user.id, brand_account_id, ("owner", "admin", "campaign_manager", "analyst")
     )
     return _brand_account_data(db, account, user.id)
+
+
+def _membership_out(db: Session, membership: BrandMembership) -> dict:
+    member = db.get(User, membership.user_id)
+    return BrandMembershipOut(
+        id=membership.id,
+        user_id=membership.user_id,
+        name=member.name if member else "",
+        email=member.email if member else "",
+        role=membership.role,
+        status=membership.status,
+        created_at=membership.created_at,
+    ).model_dump()
+
+
+@router.get("/brand/accounts/{brand_account_id}/members")
+def list_brand_members(
+    brand_account_id: str,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+):
+    account = _require_brand_permission(
+        db, user.id, brand_account_id, ("owner", "admin", "campaign_manager", "analyst")
+    )
+    rows = db.query(BrandMembership).filter(
+        BrandMembership.brand_account_id == account.id,
+        BrandMembership.status.in_(("active", "invited")),
+    ).order_by(BrandMembership.created_at.asc()).all()
+    return [_membership_out(db, row) for row in rows]
+
+
+@router.post("/brand/accounts/{brand_account_id}/members", status_code=201)
+def invite_brand_member(
+    brand_account_id: str,
+    payload: BrandMembershipInviteIn,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+):
+    account = _require_brand_permission(db, user.id, brand_account_id, ("owner", "admin"))
+    invited = db.query(User).filter(User.email == payload.email.lower().strip()).first()
+    if not invited:
+        raise NotFound("No MinuteWay account exists for this email")
+    if invited.account_type not in ("brand", "customer") and invited.role not in ("seller", "admin"):
+        raise ValidationError("The invited account is not eligible for a Brand workspace")
+    existing = db.query(BrandMembership).filter(
+        BrandMembership.brand_account_id == account.id,
+        BrandMembership.user_id == invited.id,
+    ).first()
+    if existing and existing.status in ("active", "invited"):
+        raise Conflict("This account is already a member or has a pending invitation")
+    if existing:
+        existing.role = payload.role
+        existing.status = "invited"
+        membership = existing
+    else:
+        membership = BrandMembership(
+            id=new_id(),
+            brand_account_id=account.id,
+            user_id=invited.id,
+            role=payload.role,
+            status="invited",
+        )
+        db.add(membership)
+    audit.record(db, user, "brand.member_invited", "brand_membership", membership.id, {
+        "brand_account_id": account.id,
+        "invited_user_id": invited.id,
+        "role": payload.role,
+    })
+    notify(
+        db, invited.id, "brand.membership_invitation",
+        "Brand workspace invitation",
+        f"{account.name} invited you to join their Brand workspace.",
+        "/brand/team",
+    )
+    db.commit()
+    db.refresh(membership)
+    return _membership_out(db, membership)
+
+
+@router.patch("/brand/accounts/{brand_account_id}/members/{membership_id}")
+def update_brand_member(
+    brand_account_id: str,
+    membership_id: str,
+    payload: BrandMembershipUpdateIn,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+):
+    account = _require_brand_permission(db, user.id, brand_account_id, ("owner", "admin"))
+    membership = db.get(BrandMembership, membership_id)
+    if not membership or membership.brand_account_id != account.id:
+        raise NotFound("Membership not found")
+    if membership.role == "owner" or membership.user_id == account.owner_user_id:
+        raise Forbidden("The Brand owner membership cannot be changed")
+    if payload.role is not None:
+        membership.role = payload.role
+    if payload.status is not None:
+        membership.status = payload.status
+    audit.record(db, user, "brand.member_updated", "brand_membership", membership.id, {
+        "role": membership.role,
+        "status": membership.status,
+    })
+    db.commit()
+    db.refresh(membership)
+    return _membership_out(db, membership)
+
+
+@router.get("/brand/memberships/invitations")
+def list_brand_invitations(user: CurrentUser, db: Session = Depends(get_db)):
+    rows = (
+        db.query(BrandMembership)
+        .join(BrandAccount, BrandAccount.id == BrandMembership.brand_account_id)
+        .filter(
+            BrandMembership.user_id == user.id,
+            BrandMembership.status == "invited",
+            BrandAccount.status == "active",
+        )
+        .order_by(BrandMembership.created_at.desc())
+        .all()
+    )
+    return [
+        {
+            "id": row.id,
+            "brand_account_id": row.brand_account_id,
+            "brand_name": db.get(BrandAccount, row.brand_account_id).name if db.get(BrandAccount, row.brand_account_id) else "",
+            "role": row.role,
+            "status": row.status,
+            "created_at": row.created_at,
+        }
+        for row in rows
+    ]
+
+
+@router.post("/brand/memberships/{membership_id}/accept")
+def accept_brand_invitation(membership_id: str, user: CurrentUser, db: Session = Depends(get_db)):
+    membership = db.get(BrandMembership, membership_id)
+    if not membership or membership.user_id != user.id or membership.status != "invited":
+        raise NotFound("Invitation not found")
+    account = db.get(BrandAccount, membership.brand_account_id)
+    if not account or account.status != "active":
+        raise NotFound("Brand account not found")
+    membership.status = "active"
+    if user.account_type == "customer":
+        user.account_type = "brand"
+    audit.record(db, user, "brand.member_accepted", "brand_membership", membership.id)
+    db.commit()
+    db.refresh(membership)
+    return _membership_out(db, membership)
+
+
+@router.post("/brand/memberships/{membership_id}/decline")
+def decline_brand_invitation(membership_id: str, user: CurrentUser, db: Session = Depends(get_db)):
+    membership = db.get(BrandMembership, membership_id)
+    if not membership or membership.user_id != user.id or membership.status != "invited":
+        raise NotFound("Invitation not found")
+    membership.status = "declined"
+    audit.record(db, user, "brand.member_declined", "brand_membership", membership.id)
+    db.commit()
+    db.refresh(membership)
+    return _membership_out(db, membership)
 
 
 @router.get("/brand/products")

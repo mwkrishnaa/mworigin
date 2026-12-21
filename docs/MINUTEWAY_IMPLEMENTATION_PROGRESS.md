@@ -219,7 +219,8 @@ no repository or production database was migrated for this website task.
 
 ### Still incomplete
 
-- [ ] Brand/Creator team membership and invitations/permissions management.
+- [ ] Invitation delivery for accounts that do not already exist in MinuteWay; current team invites
+      require an existing account and are delivered through the workspace notification panel.
 - [ ] Full workspace-page coverage for messaging, deliverables/content review, Creator settings,
       performance reporting and analytics; existing shared workflows are not a substitute for every
       requested dedicated screen.
@@ -229,3 +230,22 @@ no repository or production database was migrated for this website task.
       attribution/promotions roadmap work remain unavailable or unimplemented.
 - [ ] Full completion of all seven requested product phases is not claimed. The remaining roadmap
       in this document continues to apply.
+
+## Brand team membership continuation
+
+### Implemented
+
+- [x] Existing MinuteWay accounts can be invited to a Brand workspace with
+      `admin`, `campaign_manager`, `analyst` or `viewer` roles.
+- [x] Persisted membership states support `invited`, `active`, `declined` and
+      `revoked`, including accept/decline, role update and revoke APIs.
+- [x] Owner/admin permission checks, audit records and workspace notifications
+      protect membership actions.
+- [x] Dedicated `/brand/team` UI displays pending invitations and team members.
+- [x] Brand collaboration UI exposes the backend completion action once every latest
+      deliverable is approved.
+
+### Verification
+
+- [x] Focused Brand auth, team, collaboration and Creator Social suites pass.
+- [x] Frontend TypeScript and production build pass.

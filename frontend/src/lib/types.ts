@@ -243,6 +243,25 @@ export interface BrandAccount {
   membership_role: string
 }
 
+export interface BrandMembership {
+  id: string
+  user_id: string
+  name: string
+  email: string
+  role: string
+  status: string
+  created_at: string
+}
+
+export interface BrandMembershipInvitation {
+  id: string
+  brand_account_id: string
+  brand_name: string
+  role: string
+  status: string
+  created_at: string
+}
+
 export interface CreatorProfile {
   id: string
   display_name: string
