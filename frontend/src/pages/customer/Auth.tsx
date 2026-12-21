@@ -152,6 +152,7 @@ export default function Auth() {
                 <>Already have an account? <button type="button" className="link" onClick={() => setMode('login')}>Sign in</button></>
               )}
             </div>
+            {role === 'customer' ? <Link className="link center" to="/auth/recover">Forgot password?</Link> : null}
           </form>
         </div>
         <div className="card card-dark card-lg">

@@ -7,7 +7,11 @@ interface AuthContextValue {
   seller: Seller | null
   loading: boolean
   login: (email: string, password: string) => Promise<User>
+  loginBrand: (email: string, password: string) => Promise<User>
+  loginCreator: (email: string, password: string) => Promise<User>
   register: (payload: Record<string, unknown>) => Promise<User>
+  registerBrand: (payload: Record<string, unknown>) => Promise<User>
+  registerCreator: (payload: Record<string, unknown>) => Promise<User>
   logout: () => Promise<void>
   refresh: () => Promise<void>
   setSeller: (seller: Seller | null) => void
@@ -43,8 +47,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data.user
   }, [refresh])
 
+  const loginWorkspace = useCallback(async (workspace: 'brand' | 'creator', email: string, password: string) => {
+    const data = await api.post<{ user: User }>(`/auth/${workspace}/login`, { email, password })
+    await refresh()
+    return data.user
+  }, [refresh])
+
   const register = useCallback(async (payload: Record<string, unknown>) => {
     const data = await api.post<{ user: User }>('/auth/register', payload)
+    await refresh()
+    return data.user
+  }, [refresh])
+
+  const registerWorkspace = useCallback(async (workspace: 'brand' | 'creator', payload: Record<string, unknown>) => {
+    const data = await api.post<{ user: User }>(`/auth/${workspace}/register`, payload)
     await refresh()
     return data.user
   }, [refresh])
@@ -59,8 +75,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo(
-    () => ({ user, seller, loading, login, register, logout, refresh, setSeller }),
-    [user, seller, loading, login, register, logout, refresh],
+    () => ({
+      user, seller, loading, login,
+      loginBrand: (email: string, password: string) => loginWorkspace('brand', email, password),
+      loginCreator: (email: string, password: string) => loginWorkspace('creator', email, password),
+      register,
+      registerBrand: (payload: Record<string, unknown>) => registerWorkspace('brand', payload),
+      registerCreator: (payload: Record<string, unknown>) => registerWorkspace('creator', payload),
+      logout, refresh, setSeller,
+    }),
+    [user, seller, loading, login, loginWorkspace, register, registerWorkspace, logout, refresh],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

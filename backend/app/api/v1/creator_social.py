@@ -45,6 +45,8 @@ def _as_utc(value):
 def _creator_profile(db: Session, user: User) -> CreatorProfile:
     if user.role in ("admin", "developer"):
         raise Forbidden("Creator social features are not available to this account")
+    if user.account_type == "brand" and user.role != "seller":
+        raise Forbidden("Brand accounts cannot access Creator social features")
     profile = db.query(CreatorProfile).filter(CreatorProfile.user_id == user.id).first()
     if not profile:
         raise NotFound("Create a creator profile first")
@@ -295,7 +297,11 @@ def public_creator_profiles(
         ))
     if q:
         term = f"%{q.strip()}%"
-        query = query.filter(or_(CreatorProfile.display_name.ilike(term), CreatorProfile.bio.ilike(term)))
+        query = query.filter(or_(
+            CreatorProfile.display_name.ilike(term),
+            CreatorProfile.username.ilike(term),
+            CreatorProfile.bio.ilike(term),
+        ))
     if category:
         query = query.filter(CreatorProfile.category.ilike(f"%{category.strip()}%"))
     if location:
@@ -309,6 +315,7 @@ def public_creator_profiles(
         result.append({
             "id": profile.id,
             "display_name": profile.display_name,
+            "username": profile.username,
             "bio": profile.bio,
             "category": profile.category,
             "location": profile.location,
@@ -341,6 +348,7 @@ def public_creator_profile(
     return {
         "id": profile.id,
         "display_name": profile.display_name,
+        "username": profile.username,
         "bio": profile.bio,
         "category": profile.category,
         "location": profile.location,

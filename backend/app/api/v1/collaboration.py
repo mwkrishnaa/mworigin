@@ -1,7 +1,7 @@
 import math
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
@@ -12,10 +12,13 @@ from app.models import (
     ApprovedPromotion,
     BrandAccount,
     BrandCampaign,
+    BrandCreatorShortlist,
     BrandMembership,
     Collaboration,
     CollaborationDeliverable,
+    CreatorPost,
     CreatorProfile,
+    Notification,
     Product,
     Seller,
     SellerWebsite,
@@ -36,6 +39,7 @@ from app.schemas.models import (
     SponsoredCampaignOut,
 )
 from app.services import audit
+from app.services.notifications import notify
 
 router = APIRouter(tags=["brand collaboration"])
 
@@ -49,10 +53,17 @@ def _as_utc(value: datetime) -> datetime:
 def _creator_profile(db: Session, user: User) -> CreatorProfile:
     if user.role in ("admin", "developer"):
         raise Forbidden("Creator collaboration access is not available to this account")
+    if user.account_type == "brand" and user.role != "seller":
+        raise Forbidden("Brand accounts cannot access Creator collaboration")
     profile = db.query(CreatorProfile).filter(CreatorProfile.user_id == user.id).first()
     if not profile:
         raise NotFound("Create a creator profile first")
     return profile
+
+
+def _require_brand_workspace(user: User) -> None:
+    if user.role != "seller" and user.account_type != "brand":
+        raise Forbidden("This action requires a Brand account")
 
 
 def _brand_account_data(db: Session, account: BrandAccount, user_id: str) -> dict:
@@ -111,6 +122,8 @@ def _ensure_seller_brand(db: Session, seller: Seller, user: User) -> BrandAccoun
 def _resolve_brand_account(
     db: Session, user: User, brand_account_id: str | None = None
 ) -> BrandAccount:
+    if user.account_type == "creator" and user.role != "seller":
+        raise Forbidden("Creator accounts cannot access the Brand workspace")
     if brand_account_id:
         membership = db.query(BrandMembership).filter(
             BrandMembership.brand_account_id == brand_account_id,
@@ -172,6 +185,15 @@ def _brand_collaboration(db: Session, brand_account_id: str, collaboration_id: s
     if not row:
         raise NotFound("Collaboration not found")
     return row
+
+
+def _notify_brand(db: Session, account: BrandAccount, event_type: str, title: str, body: str, link: str) -> None:
+    members = db.query(BrandMembership.user_id).filter(
+        BrandMembership.brand_account_id == account.id,
+        BrandMembership.status == "active",
+    ).all()
+    for (user_id,) in members:
+        notify(db, user_id, event_type, title, body, link)
 
 
 def _campaign_data(db: Session, campaign: BrandCampaign) -> dict:
@@ -249,12 +271,15 @@ def _promotion_data(db: Session, promotion: ApprovedPromotion) -> dict:
 
 @router.get("/creator/profile")
 def get_creator_profile(user: CurrentUser, db: Session = Depends(get_db)):
+    if user.account_type == "brand" and user.role != "seller":
+        raise Forbidden("Brand accounts cannot access Creator profiles")
     profile = db.query(CreatorProfile).filter(CreatorProfile.user_id == user.id).first()
     if not profile:
         return None
     return {
         "id": profile.id,
         "display_name": profile.display_name,
+        "username": profile.username,
         "bio": profile.bio,
         "category": profile.category,
         "location": profile.location,
@@ -274,12 +299,29 @@ def save_creator_profile(
 ):
     if user.role in ("admin", "developer"):
         raise Forbidden("Creator profiles require a customer, seller or creator account")
+    if user.account_type == "brand" and user.role != "seller":
+        raise Forbidden("Brand accounts cannot create a Creator profile")
     profile = db.query(CreatorProfile).filter(CreatorProfile.user_id == user.id).first()
     if not profile:
         profile = CreatorProfile(id=new_id(), user_id=user.id)
         db.add(profile)
+    if payload.username is not None:
+        username = payload.username.strip().lower()
+    elif profile.username:
+        username = profile.username
+    else:
+        username = unique_slug(
+            db, CreatorProfile, slugify(payload.display_name)[:24], column_name="username"
+        )
+    existing_username = db.query(CreatorProfile).filter(
+        CreatorProfile.username == username,
+        CreatorProfile.id != profile.id,
+    ).first()
+    if existing_username:
+        raise Conflict("This creator username is already taken")
     platforms = [item.model_dump() for item in payload.platforms]
     profile.display_name = payload.display_name.strip()
+    profile.username = username
     profile.bio = payload.bio.strip()
     profile.category = payload.category.strip()
     profile.location = payload.location.strip()
@@ -292,6 +334,8 @@ def save_creator_profile(
     profile.audience_source = "self_reported"
     profile.is_discoverable = payload.is_discoverable
     profile.status = "active"
+    if user.role != "seller":
+        user.account_type = "creator"
     audit.record(db, user, "creator.profile_saved", "creator_profile", profile.id)
     db.commit()
     db.refresh(profile)
@@ -300,6 +344,7 @@ def save_creator_profile(
 
 @router.get("/brand/accounts")
 def list_brand_accounts(user: CurrentUser, db: Session = Depends(get_db)):
+    _require_brand_workspace(user)
     seller = db.query(Seller).filter(Seller.user_id == user.id).first()
     if seller:
         _ensure_seller_brand(db, seller, user)
@@ -320,6 +365,8 @@ def list_brand_accounts(user: CurrentUser, db: Session = Depends(get_db)):
 
 @router.post("/brand/accounts", status_code=201)
 def create_brand_account(payload: BrandAccountCreateIn, user: CurrentUser, db: Session = Depends(get_db)):
+    if user.account_type == "creator" and user.role != "seller":
+        raise Forbidden("Creator accounts cannot create Brand workspaces")
     slug = slugify(payload.name)
     if not slug:
         raise ValidationError("Enter a valid brand name")
@@ -342,6 +389,8 @@ def create_brand_account(payload: BrandAccountCreateIn, user: CurrentUser, db: S
         id=new_id(), brand_account_id=account.id, user_id=user.id,
         role="owner", status="active",
     ))
+    if user.role != "seller":
+        user.account_type = "brand"
     audit.record(db, user, "brand.account_created", "brand_account", account.id)
     db.commit()
     db.refresh(account)
@@ -362,6 +411,7 @@ def link_seller_brand_account(user: CurrentUser, db: Session = Depends(get_db)):
 
 @router.get("/brand/accounts/{brand_account_id}")
 def get_brand_account(brand_account_id: str, user: CurrentUser, db: Session = Depends(get_db)):
+    _require_brand_workspace(user)
     account = _require_brand_permission(
         db, user.id, brand_account_id, ("owner", "admin", "campaign_manager", "analyst")
     )
@@ -423,11 +473,13 @@ def discover_creators(
     category: str | None = Query(default=None, max_length=120),
     location: str | None = Query(default=None, max_length=100),
     platform: str | None = Query(default=None, pattern="^(instagram|youtube|tiktok|facebook|other)$"),
+    content_type: str | None = Query(default=None, pattern="^(post|reel|story)$"),
     max_rate_paise: int | None = Query(default=None, ge=0),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=50),
 ):
-    _resolve_brand_account(db, user, brand_account_id)
+    account = _resolve_brand_account(db, user, brand_account_id)
+    _require_brand_permission(db, user.id, account.id, ("owner", "admin", "campaign_manager", "analyst"))
     query = db.query(CreatorProfile).filter(
         CreatorProfile.status == "active",
         CreatorProfile.is_discoverable.is_(True),
@@ -438,7 +490,20 @@ def discover_creators(
         query = query.filter(CreatorProfile.location.ilike(f"%{location.strip()}%"))
     if q:
         term = f"%{q.strip()}%"
-        query = query.filter(or_(CreatorProfile.display_name.ilike(term), CreatorProfile.bio.ilike(term)))
+        query = query.filter(or_(
+            CreatorProfile.display_name.ilike(term),
+            CreatorProfile.username.ilike(term),
+            CreatorProfile.bio.ilike(term),
+        ))
+    if content_type:
+        query = query.filter(
+            db.query(CreatorPost.id).filter(
+                CreatorPost.creator_id == CreatorProfile.id,
+                CreatorPost.content_type == content_type,
+                CreatorPost.status == "approved",
+                CreatorPost.visibility == "public",
+            ).exists()
+        )
     rows = query.order_by(CreatorProfile.updated_at.desc()).all()
     selected = []
     for profile in rows:
@@ -452,10 +517,16 @@ def discover_creators(
     total = len(selected)
     items = selected[(page - 1) * page_size:page * page_size]
     pages = max(1, math.ceil(total / page_size))
+    shortlisted_ids = {
+        row[0] for row in db.query(BrandCreatorShortlist.creator_id).filter(
+            BrandCreatorShortlist.brand_account_id == account.id
+        ).all()
+    }
     return Page[dict](
         items=[{
             "id": item.id,
             "display_name": item.display_name,
+            "username": item.username,
             "bio": item.bio,
             "category": item.category,
             "location": item.location,
@@ -463,9 +534,88 @@ def discover_creators(
             "platforms": item.platforms or [],
             "audience_data": item.audience_data or {},
             "audience_source": item.audience_source,
+            "is_shortlisted": item.id in shortlisted_ids,
         } for item in items],
         total=total, page=page, page_size=page_size, pages=pages,
     )
+
+
+@router.get("/brand/creators/shortlist")
+def list_shortlisted_creators(
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+    brand_account_id: str | None = Query(default=None, max_length=36),
+):
+    account = _resolve_brand_account(db, user, brand_account_id)
+    _require_brand_permission(db, user.id, account.id, ("owner", "admin", "campaign_manager", "analyst"))
+    rows = (
+        db.query(CreatorProfile)
+        .join(BrandCreatorShortlist, BrandCreatorShortlist.creator_id == CreatorProfile.id)
+        .filter(
+            BrandCreatorShortlist.brand_account_id == account.id,
+            CreatorProfile.status == "active",
+            CreatorProfile.is_discoverable.is_(True),
+        )
+        .order_by(BrandCreatorShortlist.created_at.desc())
+        .all()
+    )
+    return [{
+        "id": item.id,
+        "display_name": item.display_name,
+        "username": item.username,
+        "category": item.category,
+        "location": item.location,
+        "portfolio_url": item.portfolio_url,
+        "platforms": item.platforms or [],
+        "audience_source": item.audience_source,
+        "is_shortlisted": True,
+    } for item in rows]
+
+
+@router.post("/brand/creators/{creator_id}/shortlist", status_code=201)
+def shortlist_creator(
+    creator_id: str,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+    brand_account_id: str | None = Query(default=None, max_length=36),
+):
+    account = _resolve_brand_account(db, user, brand_account_id)
+    _require_brand_permission(db, user.id, account.id)
+    creator = db.get(CreatorProfile, creator_id)
+    if not creator or creator.status != "active" or not creator.is_discoverable:
+        raise NotFound("Creator not found")
+    existing = db.query(BrandCreatorShortlist).filter(
+        BrandCreatorShortlist.brand_account_id == account.id,
+        BrandCreatorShortlist.creator_id == creator.id,
+    ).first()
+    if not existing:
+        db.add(BrandCreatorShortlist(
+            id=new_id(), brand_account_id=account.id, creator_id=creator.id
+        ))
+        audit.record(db, user, "creator.shortlisted", "creator_profile", creator.id)
+        db.commit()
+    return {"creator_id": creator.id, "is_shortlisted": True}
+
+
+@router.delete("/brand/creators/{creator_id}/shortlist")
+def remove_shortlisted_creator(
+    creator_id: str,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+    brand_account_id: str | None = Query(default=None, max_length=36),
+):
+    account = _resolve_brand_account(db, user, brand_account_id)
+    _require_brand_permission(db, user.id, account.id)
+    existing = db.query(BrandCreatorShortlist).filter(
+        BrandCreatorShortlist.brand_account_id == account.id,
+        BrandCreatorShortlist.creator_id == creator_id,
+    ).first()
+    if not existing:
+        raise NotFound("Shortlisted creator not found")
+    db.delete(existing)
+    audit.record(db, user, "creator.removed_from_shortlist", "creator_profile", creator_id)
+    db.commit()
+    return {"creator_id": creator_id, "is_shortlisted": False}
 
 
 @router.post("/brand/campaigns", status_code=201)
@@ -536,6 +686,107 @@ def list_brand_campaigns(
         BrandCampaign.brand_account_id == account.id
     ).order_by(BrandCampaign.created_at.desc()).all()
     return [_campaign_data(db, row) for row in rows]
+
+
+@router.put("/brand/campaigns/{campaign_id}")
+def update_campaign(
+    campaign_id: str,
+    payload: BrandCampaignIn,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+    brand_account_id: str | None = Query(default=None, max_length=36),
+):
+    account = _resolve_brand_account(db, user, brand_account_id or payload.brand_account_id)
+    _require_brand_permission(db, user.id, account.id)
+    campaign = _owned_campaign(db, account.id, campaign_id)
+    if campaign.status in ("active", "completed"):
+        raise ValidationError("Pause an active campaign before editing it")
+    if payload.brand_account_id and payload.brand_account_id != account.id:
+        raise NotFound("Brand account not found")
+    if account.verification_status != "verified":
+        raise Forbidden("Brand verification is required to edit campaigns")
+    seller_id = account.seller_id
+    if payload.product_id:
+        product = db.get(Product, payload.product_id)
+        if not seller_id or not product or product.seller_id != seller_id:
+            raise NotFound("Product not found")
+        if product.status != "active":
+            raise ValidationError("Select an active product")
+    if payload.website_id:
+        website = db.get(SellerWebsite, payload.website_id)
+        if not seller_id or not website or website.seller_id != seller_id:
+            raise NotFound("Store not found")
+    if payload.starts_at and payload.ends_at and payload.ends_at <= payload.starts_at:
+        raise ValidationError("Campaign end must be after its start")
+    for field in (
+        "title", "brief", "objective", "target_city", "target_category",
+        "creator_required", "budget_paise", "creator_budget_paise",
+        "affiliate_budget_paise", "starts_at", "ends_at",
+    ):
+        value = getattr(payload, field)
+        setattr(campaign, field, value.strip() if isinstance(value, str) else value)
+    campaign.product_id = payload.product_id
+    campaign.website_id = payload.website_id
+    campaign.placements = list(dict.fromkeys(payload.placements))
+    campaign.target_interests = [item.strip() for item in payload.target_interests]
+    campaign.status = "pending_review"
+    campaign.review_note = ""
+    campaign.reviewed_by = None
+    campaign.reviewed_at = None
+    audit.record(db, user, "campaign.updated", "brand_campaign", campaign.id)
+    db.commit()
+    db.refresh(campaign)
+    return _campaign_data(db, campaign)
+
+
+@router.get("/brand/analytics")
+def brand_analytics(
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+    brand_account_id: str | None = Query(default=None, max_length=36),
+):
+    account = _resolve_brand_account(db, user, brand_account_id)
+    _require_brand_permission(
+        db, user.id, account.id, ("owner", "admin", "campaign_manager", "analyst")
+    )
+    campaign_ids = select(BrandCampaign.id).where(
+        BrandCampaign.brand_account_id == account.id
+    )
+    collaboration_query = db.query(Collaboration).filter(
+        Collaboration.campaign_id.in_(campaign_ids)
+    )
+    deliverable_query = (
+        db.query(CollaborationDeliverable)
+        .join(Collaboration, Collaboration.id == CollaborationDeliverable.collaboration_id)
+        .filter(Collaboration.campaign_id.in_(campaign_ids))
+    )
+    return {
+        "campaigns_total": db.query(BrandCampaign.id).filter(
+            BrandCampaign.brand_account_id == account.id
+        ).count(),
+        "active_campaigns": db.query(BrandCampaign.id).filter(
+            BrandCampaign.brand_account_id == account.id,
+            BrandCampaign.status == "active",
+        ).count(),
+        "applications_total": collaboration_query.filter(
+            Collaboration.request_type == "application"
+        ).count(),
+        "invitations_total": collaboration_query.filter(
+            Collaboration.request_type == "invitation"
+        ).count(),
+        "active_collaborations": collaboration_query.filter(
+            Collaboration.status == "active"
+        ).count(),
+        "completed_collaborations": collaboration_query.filter(
+            Collaboration.status == "completed"
+        ).count(),
+        "pending_deliverables": deliverable_query.filter(
+            CollaborationDeliverable.status == "pending"
+        ).count(),
+        "approved_deliverables": deliverable_query.filter(
+            CollaborationDeliverable.status == "approved"
+        ).count(),
+    }
 
 
 @router.post("/brand/campaigns/{campaign_id}/activate")
@@ -653,6 +904,10 @@ def apply_to_campaign(
     )
     db.add(row)
     audit.record(db, user, "collaboration.applied", "collaboration", row.id)
+    _notify_brand(
+        db, brand, "collaboration.application", "New creator application",
+        f"{profile.display_name} applied to {campaign.title}.", "/brand/campaigns",
+    )
     db.commit()
     db.refresh(row)
     return _collaboration_data(db, row)
@@ -688,6 +943,12 @@ def invite_creator(
     )
     db.add(row)
     audit.record(db, user, "collaboration.invited", "collaboration", row.id)
+    creator_user = db.get(User, creator.user_id)
+    if creator_user:
+        notify(
+            db, creator_user.id, "collaboration.invitation", "Brand invitation",
+            f"{account.name} invited you to {campaign.title}.", "/creator/collaborations",
+        )
     db.commit()
     db.refresh(row)
     return _collaboration_data(db, row)
@@ -726,6 +987,14 @@ def respond_to_collaboration(
         row.proposed_amount_paise = payload.proposed_amount_paise
     row.message = payload.message.strip()
     audit.record(db, user, f"collaboration.{payload.action}", "collaboration", row.id)
+    campaign = db.get(BrandCampaign, row.campaign_id)
+    brand = db.get(BrandAccount, campaign.brand_account_id) if campaign and campaign.brand_account_id else None
+    if brand:
+        response_word = {"accept": "accepted", "reject": "rejected", "counter": "countered"}[payload.action]
+        _notify_brand(
+            db, brand, f"collaboration.creator_{payload.action}", "Creator responded",
+            f"{profile.display_name} {response_word} the invitation for {campaign.title}.", "/brand/campaigns",
+        )
     db.commit()
     db.refresh(row)
     return _collaboration_data(db, row)
@@ -755,6 +1024,14 @@ def respond_to_agreement(
         row.status = "negotiating"
     row.message = payload.message.strip()
     audit.record(db, user, f"agreement.creator_{payload.action}", "collaboration", row.id)
+    campaign = db.get(BrandCampaign, row.campaign_id)
+    brand = db.get(BrandAccount, campaign.brand_account_id) if campaign and campaign.brand_account_id else None
+    if brand and campaign:
+        response_word = {"accept": "accepted", "reject": "rejected", "counter": "countered"}[payload.action]
+        _notify_brand(
+            db, brand, "collaboration.agreement_response", "Creator responded to agreement",
+            f"{profile.display_name} {response_word} the agreement for {campaign.title}.", "/brand/campaigns",
+        )
     db.commit()
     db.refresh(row)
     return _collaboration_data(db, row)
@@ -801,6 +1078,14 @@ def brand_respond(
         row.proposed_amount_paise = payload.proposed_amount_paise
     row.message = payload.message.strip()
     audit.record(db, user, f"collaboration.brand_{payload.action}", "collaboration", row.id)
+    creator = db.get(CreatorProfile, row.creator_id)
+    if creator:
+        response_word = {"accept": "accepted", "reject": "rejected", "counter": "countered"}[payload.action]
+        notify(
+            db, creator.user_id, f"collaboration.brand_{payload.action}", "Brand reviewed your application",
+            f"{account.name} {response_word} your application for {row.campaign_id}.",
+            "/creator/collaborations",
+        )
     db.commit()
     db.refresh(row)
     return _collaboration_data(db, row)
@@ -835,6 +1120,12 @@ def save_agreement(
         "agreed_amount_paise": row.agreed_amount_paise,
         "payment_status": row.payment_status,
     })
+    creator = db.get(CreatorProfile, row.creator_id)
+    if creator:
+        notify(
+            db, creator.user_id, "collaboration.agreement", "Agreement ready to review",
+            f"{account.name} proposed an agreement for {row.campaign_id}.", "/creator/collaborations",
+        )
     db.commit()
     db.refresh(row)
     return _collaboration_data(db, row)
@@ -871,6 +1162,13 @@ def submit_deliverable(
     audit.record(db, user, "deliverable.resubmitted" if previous else "deliverable.submitted", "collaboration_deliverable", deliverable.id, {
         "revision_of_id": payload.revision_of_id,
     })
+    campaign = db.get(BrandCampaign, row.campaign_id)
+    brand = db.get(BrandAccount, campaign.brand_account_id) if campaign and campaign.brand_account_id else None
+    if brand and campaign:
+        _notify_brand(
+            db, brand, "deliverable.submitted", "Creator submitted content",
+            f"{profile.display_name} submitted content for {campaign.title}.", "/brand/campaigns",
+        )
     db.commit()
     db.refresh(deliverable)
     return {
@@ -879,6 +1177,68 @@ def submit_deliverable(
         "content_url": deliverable.content_url, "evidence_note": deliverable.evidence_note,
         "status": deliverable.status, "created_at": deliverable.created_at,
     }
+
+
+@router.post("/brand/collaborations/{collaboration_id}/complete")
+def complete_collaboration(
+    collaboration_id: str,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+    brand_account_id: str | None = Query(default=None, max_length=36),
+):
+    account = _resolve_brand_account(db, user, brand_account_id)
+    _require_brand_permission(db, user.id, account.id)
+    row = _brand_collaboration(db, account.id, collaboration_id)
+    if row.status != "active":
+        raise ValidationError("Only active collaborations can be completed")
+    deliverables = db.query(CollaborationDeliverable).filter(
+        CollaborationDeliverable.collaboration_id == row.id
+    ).all()
+    latest = [
+        item for item in deliverables
+        if not any(child.revision_of_id == item.id for child in deliverables)
+    ]
+    if not latest or any(item.status != "approved" for item in latest):
+        raise ValidationError("Approve every latest deliverable before completing this collaboration")
+    row.status = "completed"
+    audit.record(db, user, "collaboration.completed", "collaboration", row.id)
+    creator = db.get(CreatorProfile, row.creator_id)
+    if creator:
+        notify(
+            db, creator.user_id, "collaboration.completed", "Collaboration completed",
+            f"{account.name} marked your collaboration complete.", "/creator/collaborations",
+        )
+    db.commit()
+    db.refresh(row)
+    return _collaboration_data(db, row)
+
+
+@router.get("/workspace/notifications")
+def workspace_notifications(
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+    unread_only: bool = False,
+    limit: int = Query(default=30, ge=1, le=100),
+):
+    query = db.query(Notification).filter(Notification.user_id == user.id)
+    if unread_only:
+        query = query.filter(Notification.read_at.is_(None))
+    return query.order_by(Notification.created_at.desc()).limit(limit).all()
+
+
+@router.post("/workspace/notifications/{notification_id}/read")
+def mark_workspace_notification_read(
+    notification_id: str,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+):
+    notification = db.get(Notification, notification_id)
+    if not notification or notification.user_id != user.id:
+        raise NotFound("Notification not found")
+    if notification.read_at is None:
+        notification.read_at = utcnow()
+        db.commit()
+    return {"message": "Marked read"}
 
 
 @router.post("/brand/deliverables/{deliverable_id}/review")
@@ -915,6 +1275,14 @@ def review_deliverable(
         "collaboration_id": collaboration.id,
         "note": payload.note.strip(),
     })
+    collaboration = db.get(Collaboration, deliverable.collaboration_id)
+    creator = db.get(CreatorProfile, collaboration.creator_id) if collaboration else None
+    if creator:
+        notify(
+            db, creator.user_id, f"deliverable.{deliverable.status}", "Deliverable reviewed",
+            f"Your submission was {deliverable.status.replace('_', ' ')}: {deliverable.review_note}",
+            "/creator/collaborations",
+        )
     db.commit()
     db.refresh(deliverable)
     return {

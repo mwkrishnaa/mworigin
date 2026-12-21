@@ -25,20 +25,39 @@ const initialForm = {
   ends_at: '',
 }
 
+function localDateTime(value: string | null) {
+  if (!value) return ''
+  const date = new Date(value)
+  const part = (number: number) => String(number).padStart(2, '0')
+  return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}T${part(date.getHours())}:${part(date.getMinutes())}`
+}
+
 export default function BrandCollaboration() {
   const { seller } = useAuth()
   const [brandAccountId, setBrandAccountId] = useState('')
   const [form, setForm] = useState(initialForm)
-  const [search, setSearch] = useState({ q: '', category: '', location: '', platform: '', max_rate: '' })
+  const [search, setSearch] = useState({ q: '', category: '', location: '', platform: '', content_type: '', max_rate: '' })
   const [filters, setFilters] = useState(search)
   const [busy, setBusy] = useState('')
+  const [editingCampaignId, setEditingCampaignId] = useState('')
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const accounts = useApi<BrandAccount[]>('/brand/accounts')
   const selectedBrandId = brandAccountId || accounts.data?.[0]?.id || ''
   const brandQuery = queryString({ brand_account_id: selectedBrandId })
   const campaigns = useApi<BrandCampaign[]>(selectedBrandId ? `/brand/campaigns${brandQuery}` : null, [brandQuery])
+  const analytics = useApi<{
+    campaigns_total: number
+    active_campaigns: number
+    applications_total: number
+    invitations_total: number
+    active_collaborations: number
+    completed_collaborations: number
+    pending_deliverables: number
+    approved_deliverables: number
+  }>(selectedBrandId ? `/brand/analytics${brandQuery}` : null, [brandQuery])
   const collaborations = useApi<CollaborationRecord[]>(selectedBrandId ? `/brand/collaborations${brandQuery}` : null, [brandQuery])
+  const shortlist = useApi<CreatorProfile[]>(selectedBrandId ? `/brand/creators/shortlist${brandQuery}` : null, [brandQuery])
   const products = useApi<Page<Product>>(selectedBrandId ? `/brand/products${brandQuery}` : null, [brandQuery])
   const stores = useApi<{ id: string; name: string; slug: string; status: string }[]>(selectedBrandId ? `/brand/stores${brandQuery}` : null, [brandQuery])
   const creatorPath = `/brand/creators${queryString({
@@ -47,6 +66,7 @@ export default function BrandCollaboration() {
     category: filters.category,
     location: filters.location,
     platform: filters.platform,
+    content_type: filters.content_type,
     max_rate_paise: filters.max_rate ? Math.round(Number(filters.max_rate) * 100) : undefined,
   })}`
   const creators = useApi<Page<CreatorProfile>>(selectedBrandId ? creatorPath : null, [creatorPath])
@@ -60,7 +80,7 @@ export default function BrandCollaboration() {
     try {
       await action()
       setMessage('Updated successfully.')
-      await Promise.all([campaigns.reload(), collaborations.reload(), accounts.reload()])
+      await Promise.all([campaigns.reload(), collaborations.reload(), accounts.reload(), analytics.reload()])
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'The action could not be completed.')
     } finally {
@@ -71,7 +91,7 @@ export default function BrandCollaboration() {
   async function createCampaign(event: React.FormEvent) {
     event.preventDefault()
     await runAction('create', async () => {
-      await api.post('/brand/campaigns', {
+      const payload = {
         ...form,
         brand_account_id: selectedBrandId,
         product_id: form.product_id || null,
@@ -82,9 +102,37 @@ export default function BrandCollaboration() {
         target_interests: form.target_interests_text.split(',').map((item) => item.trim()).filter(Boolean).slice(0, 20),
         starts_at: form.starts_at ? new Date(form.starts_at).toISOString() : null,
         ends_at: form.ends_at ? new Date(form.ends_at).toISOString() : null,
-      })
+      }
+      if (editingCampaignId) {
+        await api.put(`/brand/campaigns/${editingCampaignId}${brandQuery}`, payload)
+      } else {
+        await api.post('/brand/campaigns', payload)
+      }
       setForm(initialForm)
+      setEditingCampaignId('')
     })
+  }
+
+  function editCampaign(campaign: BrandCampaign) {
+    setEditingCampaignId(campaign.id)
+    setForm({
+      title: campaign.title,
+      brief: campaign.brief,
+      product_id: campaign.product_id ?? '',
+      website_id: campaign.website_id ?? '',
+      objective: campaign.objective,
+      placements: campaign.placements,
+      creator_required: campaign.creator_required ?? false,
+      target_city: campaign.target_city,
+      target_category: campaign.target_category,
+      target_interests_text: (campaign.target_interests ?? []).join(', '),
+      budget_paise: String(campaign.budget_paise / 100),
+      creator_budget_paise: String((campaign.creator_budget_paise ?? 0) / 100),
+      affiliate_budget_paise: String((campaign.affiliate_budget_paise ?? 0) / 100),
+      starts_at: localDateTime(campaign.starts_at),
+      ends_at: localDateTime(campaign.ends_at),
+    })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   function invite(campaign: BrandCampaign, creator: CreatorProfile) {
@@ -93,6 +141,15 @@ export default function BrandCollaboration() {
         message: `We would like to invite you to "${campaign.title}".`,
       }),
     )
+  }
+
+  function toggleShortlist(creator: CreatorProfile) {
+    const path = actionPath(`/brand/creators/${creator.id}/shortlist`)
+    return runAction(`shortlist:${creator.id}`, async () => {
+      if (creator.is_shortlisted) await api.del(path)
+      else await api.post(path)
+      await Promise.all([creators.reload(), shortlist.reload()])
+    })
   }
 
   function respond(row: CollaborationRecord, action: 'accept' | 'reject') {
@@ -173,8 +230,20 @@ export default function BrandCollaboration() {
           <p>Plan campaigns, promote connected commerce records and collaborate with creators.</p>
         </div>
       </div>
-      <ErrorNote message={errorMessage || accounts.error || campaigns.error || collaborations.error || creators.error || products.error || stores.error} />
+      <ErrorNote message={errorMessage || accounts.error || campaigns.error || analytics.error || collaborations.error || creators.error || shortlist.error || products.error || stores.error} />
       {message ? <div className="alert alert-info mb-2">{message}</div> : null}
+      {analytics.loading ? <PageLoader /> : analytics.data ? (
+        <div className="card mb-2">
+          <h2>Workspace activity</h2>
+          <p className="small muted">Counts from saved campaigns and collaboration records. Impressions, reach, spend, and conversions are not currently measured.</p>
+          <div className="grid-2">
+            <div><strong>{analytics.data.campaigns_total}</strong><div className="small muted">Campaigns · {analytics.data.active_campaigns} active</div></div>
+            <div><strong>{analytics.data.applications_total} / {analytics.data.invitations_total}</strong><div className="small muted">Creator applications / invitations</div></div>
+            <div><strong>{analytics.data.active_collaborations} / {analytics.data.completed_collaborations}</strong><div className="small muted">Active / completed collaborations</div></div>
+            <div><strong>{analytics.data.pending_deliverables} / {analytics.data.approved_deliverables}</strong><div className="small muted">Pending / approved deliverables</div></div>
+          </div>
+        </div>
+      ) : null}
 
       {accounts.loading ? <PageLoader /> : accounts.data?.length ? (
         <div className="card mb-2">
@@ -219,7 +288,7 @@ export default function BrandCollaboration() {
       )}
 
       <div className="card mb-2">
-        <h2>Create a campaign</h2>
+        <h2>{editingCampaignId ? 'Edit campaign' : 'Create a campaign'}</h2>
         <p className="small muted">Campaign budget, creator compensation and affiliate commission are tracked separately. Campaigns require admin review; MinuteWay does not collect ad spend or creator payouts.</p>
         <form className="stack" onSubmit={(event) => void createCampaign(event)}>
           <div className="grid-2">
@@ -267,7 +336,10 @@ export default function BrandCollaboration() {
             </div>
             <div className="small muted">Advertising budget {formatINR(Math.round(Number(form.budget_paise || 0) * 100))} · Creator {formatINR(Math.round(Number(form.creator_budget_paise || 0) * 100))} · Affiliate {formatINR(Math.round(Number(form.affiliate_budget_paise || 0) * 100))}</div>
           </div>
-          <button className="btn btn-primary" disabled={busy === 'create' || form.placements.length === 0 || !selectedBrandId || selectedAccount?.verification_status !== 'verified' || selectedAccount.membership_role === 'analyst'}>Submit for review</button>
+          <div className="row">
+            <button className="btn btn-primary" disabled={busy === 'create' || form.placements.length === 0 || !selectedBrandId || selectedAccount?.verification_status !== 'verified' || selectedAccount.membership_role === 'analyst'}>{editingCampaignId ? 'Save changes and resubmit for review' : 'Submit for review'}</button>
+            {editingCampaignId ? <button type="button" className="btn btn-ghost" onClick={() => { setEditingCampaignId(''); setForm(initialForm) }}>Cancel edit</button> : null}
+          </div>
         </form>
       </div>
 
@@ -285,6 +357,7 @@ export default function BrandCollaboration() {
                 <div className="row mt-1">
                   {['approved', 'paused'].includes(campaign.status) ? <button className="btn btn-primary btn-sm" disabled={busy === campaign.id} onClick={() => void runAction(campaign.id, () => api.post(actionPath(`/brand/campaigns/${campaign.id}/activate`)))}>{campaign.status === 'paused' ? 'Resume' : 'Activate'}</button> : null}
                   {campaign.status === 'active' ? <button className="btn btn-ghost btn-sm" disabled={busy === campaign.id} onClick={() => void runAction(campaign.id, () => api.post(actionPath(`/brand/campaigns/${campaign.id}/pause`)))}>Pause</button> : null}
+                  {campaign.status !== 'active' && campaign.status !== 'completed' ? <button className="btn btn-ghost btn-sm" onClick={() => editCampaign(campaign)}>Edit</button> : null}
                   <span className="small muted">Budget {formatINR(campaign.budget_paise)}</span>
                 </div>
               </div>
@@ -296,12 +369,15 @@ export default function BrandCollaboration() {
       <div className="card mb-2">
         <h2>Discover creators</h2>
         <form className="row mb-2" onSubmit={(event) => { event.preventDefault(); setFilters(search) }}>
-          <input placeholder="Name or niche" value={search.q} onChange={(event) => setSearch({ ...search, q: event.target.value })} />
+          <input placeholder="Name or username" value={search.q} onChange={(event) => setSearch({ ...search, q: event.target.value })} />
           <input placeholder="Category" value={search.category} onChange={(event) => setSearch({ ...search, category: event.target.value })} />
           <input placeholder="Location" value={search.location} onChange={(event) => setSearch({ ...search, location: event.target.value })} />
           <input type="number" min="0" step="0.01" placeholder="Max rate ₹" value={search.max_rate} onChange={(event) => setSearch({ ...search, max_rate: event.target.value })} />
           <select value={search.platform} onChange={(event) => setSearch({ ...search, platform: event.target.value })}>
             <option value="">Any platform</option>{['instagram', 'youtube', 'tiktok', 'facebook'].map((item) => <option key={item}>{item}</option>)}
+          </select>
+          <select value={search.content_type} onChange={(event) => setSearch({ ...search, content_type: event.target.value })}>
+            <option value="">Any content type</option>{['post', 'reel', 'story'].map((item) => <option key={item}>{item}</option>)}
           </select>
           <button className="btn btn-primary btn-sm">Search</button>
         </form>
@@ -310,6 +386,7 @@ export default function BrandCollaboration() {
             {creators.data.items.map((creator) => (
               <div className="card" key={creator.id}>
                 <strong>{creator.display_name}</strong>
+                <div className="small muted">@{creator.username}</div>
                 <div className="small muted">{creator.category} · {creator.location || 'Location not set'}</div>
                 <p className="small">{creator.bio}</p>
                 <div className="small">Audience figures: {creator.audience_source.replaceAll('_', ' ')}</div>
@@ -320,6 +397,9 @@ export default function BrandCollaboration() {
                   {item.rates.map((rate) => <span key={rate.deliverable}> · {rate.deliverable}: {formatINR(rate.rate_paise)}</span>)}
                 </div>)}</div>
                 <div className="row mt-1">
+                  <button className="btn btn-ghost btn-sm" disabled={busy === `shortlist:${creator.id}`} onClick={() => void toggleShortlist(creator)}>
+                    {creator.is_shortlisted ? 'Remove from shortlist' : 'Save creator'}
+                  </button>
                   {campaigns.data?.filter((item) => ['approved', 'active'].includes(item.status)).map((campaign) => (
                     <button className="btn btn-ghost btn-sm" key={campaign.id} disabled={busy === `${campaign.id}:${creator.id}`} onClick={() => void invite(campaign, creator)}>Invite · {campaign.title}</button>
                   ))}
@@ -328,6 +408,19 @@ export default function BrandCollaboration() {
             ))}
           </div>
         ) : <EmptyState title="No creator profiles match these filters" />}
+      </div>
+
+      <div className="card mb-2">
+        <h2>Creator shortlist</h2>
+        {shortlist.loading ? <PageLoader /> : shortlist.data?.length ? (
+          <div className="grid-2">{shortlist.data.map((creator) => (
+            <article className="card" key={creator.id}>
+              <h3><Link to={`/creators/${creator.id}`}>{creator.display_name}</Link></h3>
+              <div className="small muted">@{creator.username} · {creator.category}{creator.location ? ` · ${creator.location}` : ''}</div>
+              <button className="btn btn-ghost btn-sm mt-1" disabled={busy === `shortlist:${creator.id}`} onClick={() => void toggleShortlist(creator)}>Remove</button>
+            </article>
+          ))}</div>
+        ) : <EmptyState title="No saved creators yet" />}
       </div>
 
       <div className="card">

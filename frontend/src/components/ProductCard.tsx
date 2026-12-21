@@ -8,7 +8,7 @@ import { StatusBadge } from './ui'
 export function ProductCard({ product }: { product: Product }) {
   const basket = useBasket()
   const { user } = useAuth()
-  const buyerBlocked = Boolean(user && user.role !== 'customer')
+  const buyerBlocked = Boolean(user && (user.role !== 'customer' || user.account_type !== 'customer'))
   const navigate = useNavigate()
   const image = product.images?.[0]?.path
   const seller = product.seller

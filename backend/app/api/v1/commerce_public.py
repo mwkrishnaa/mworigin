@@ -23,7 +23,7 @@ router = APIRouter(tags=["public commerce"])
 
 
 def _require_customer(user) -> None:
-    if user and user.role != "customer":
+    if user and (user.role != "customer" or user.account_type != "customer"):
         raise Forbidden("Only customer accounts can place or view website orders")
 
 

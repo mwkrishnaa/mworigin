@@ -107,7 +107,7 @@ export default function Basket() {
     }
   }
 
-  if (user && user.role !== 'customer') {
+  if (user && (user.role !== 'customer' || user.account_type !== 'customer')) {
     return (
       <div className="container section">
         <EmptyState

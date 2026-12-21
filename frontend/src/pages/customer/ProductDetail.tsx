@@ -17,7 +17,7 @@ export default function ProductDetail() {
   const { data: product, loading, error } = useApi<Product>(id ? `/products/${id}` : null)
   const basket = useBasket()
   const { user } = useAuth()
-  const buyerBlocked = Boolean(user && user.role !== 'customer')
+  const buyerBlocked = Boolean(user && (user.role !== 'customer' || user.account_type !== 'customer'))
   const navigate = useNavigate()
   const [quantity, setQuantity] = useState(1)
   const [variantId, setVariantId] = useState('')

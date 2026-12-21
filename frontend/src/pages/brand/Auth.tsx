@@ -5,7 +5,7 @@ import { useAuth } from '../../lib/auth'
 import { api } from '../../lib/api'
 
 export default function BrandAuth({ initialMode = 'login' }: { initialMode?: 'login' | 'register' }) {
-  const { user, seller, login, register } = useAuth()
+  const { user, seller, loginBrand, registerBrand, logout } = useAuth()
   const navigate = useNavigate()
   const [mode, setMode] = useState(initialMode)
   const [form, setForm] = useState({
@@ -15,6 +15,7 @@ export default function BrandAuth({ initialMode = 'login' }: { initialMode?: 'lo
     ownerName: '',
     brandName: '',
     businessType: 'brand',
+    description: '',
     websiteUrl: '',
     city: '',
     registrationReference: '',
@@ -33,6 +34,7 @@ export default function BrandAuth({ initialMode = 'login' }: { initialMode?: 'lo
       website_url: form.websiteUrl,
       city: form.city,
       registration_reference: form.registrationReference,
+      description: form.description,
     })
     navigate('/brand', { replace: true })
   }
@@ -43,16 +45,23 @@ export default function BrandAuth({ initialMode = 'login' }: { initialMode?: 'lo
     setBusy(true)
     try {
       if (mode === 'login') {
-        await login(form.email, form.password)
+        await loginBrand(form.email, form.password)
         navigate('/brand', { replace: true })
       } else {
         if (!user) {
-          await register({
+          await registerBrand({
             email: form.email,
             password: form.password,
             name: form.ownerName,
-            role: 'customer',
+            company_name: form.brandName,
+            business_type: form.businessType,
+            description: form.description,
+            website_url: form.websiteUrl,
+            city: form.city,
+            registration_reference: form.registrationReference,
           })
+          navigate('/brand', { replace: true })
+          return
         }
         await createBrand()
       }
@@ -86,7 +95,7 @@ export default function BrandAuth({ initialMode = 'login' }: { initialMode?: 'lo
             Advertise, discover creators and manage promotions from a dedicated workspace.
             Use your existing MinuteWay account when you already have one.
           </p>
-          {user && mode === 'login' ? (
+          {user && mode === 'login' && (user.account_type === 'brand' || seller) ? (
             <div className="stack">
               <p>Signed in as <strong>{user.email}</strong>.</p>
               {seller ? (
@@ -96,6 +105,12 @@ export default function BrandAuth({ initialMode = 'login' }: { initialMode?: 'lo
               ) : null}
               <Link className="btn btn-ghost" to="/brand">Open Brand workspace</Link>
               <button className="link" onClick={() => setMode('register')}>Register an external brand</button>
+            </div>
+          ) : user && mode === 'login' ? (
+            <div className="stack">
+              <p>You are signed in as {user.email}. Register a Brand workspace on this MinuteWay identity.</p>
+              <button className="btn btn-primary" onClick={() => setMode('register')}>Set up a Brand workspace</button>
+              <button className="btn btn-ghost" onClick={() => void logout().then(() => navigate('/brand/login', { replace: true }))}>Sign out to use another account</button>
             </div>
           ) : (
             <form className="stack" onSubmit={(event) => void submit(event)}>
@@ -118,6 +133,7 @@ export default function BrandAuth({ initialMode = 'login' }: { initialMode?: 'lo
                     <label className="field">City<input maxLength={100} value={form.city} onChange={(event) => update('city', event.target.value)} /></label>
                   </div>
                   <label className="field">Business website (HTTPS)<input type="url" placeholder="https://example.com" value={form.websiteUrl} onChange={(event) => update('websiteUrl', event.target.value)} /></label>
+                  <label className="field">Business details<textarea maxLength={5000} value={form.description} onChange={(event) => update('description', event.target.value)} /></label>
                   <label className="field">Business registration reference<input required maxLength={120} value={form.registrationReference} onChange={(event) => update('registrationReference', event.target.value)} /><span className="hint">Required for admin verification. Your profile remains private until approved.</span></label>
                 </>
               ) : (
@@ -137,6 +153,7 @@ export default function BrandAuth({ initialMode = 'login' }: { initialMode?: 'lo
                   <>Already have a MinuteWay account? <button type="button" className="link" onClick={() => setMode('login')}>Sign in first</button></>
                 )}
               </div>
+              {mode === 'login' ? <Link className="link center" to="/auth/recover">Forgot password?</Link> : null}
             </form>
           )}
         </div>

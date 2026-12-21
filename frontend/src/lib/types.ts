@@ -1,4 +1,5 @@
 export type Role = 'customer' | 'seller' | 'developer' | 'admin'
+export type AccountType = 'customer' | 'brand' | 'creator'
 
 export interface User {
   id: string
@@ -6,6 +7,7 @@ export interface User {
   name: string
   phone: string
   role: Role
+  account_type: AccountType
   is_active: boolean
   created_at: string
 }
@@ -33,6 +35,7 @@ export interface CreatorSocialPost {
 export interface PublicCreatorProfile {
   id: string
   display_name: string
+  username: string
   bio: string
   category: string
   location: string
@@ -243,6 +246,7 @@ export interface BrandAccount {
 export interface CreatorProfile {
   id: string
   display_name: string
+  username: string
   bio: string
   category: string
   location: string
@@ -257,6 +261,7 @@ export interface CreatorProfile {
   audience_data: Record<string, { followers?: number; source: string }>
   audience_source: string
   is_discoverable: boolean
+  is_shortlisted?: boolean
 }
 
 export interface CollaborationRecord {

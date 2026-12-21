@@ -8,6 +8,7 @@ import CatalogueDetail from './pages/customer/CatalogueDetail'
 import Basket from './pages/customer/Basket'
 import EnquirySuccess from './pages/customer/EnquirySuccess'
 import Auth from './pages/customer/Auth'
+import PasswordReset from './pages/customer/PasswordReset'
 import Sell from './pages/customer/Sell'
 import Apps from './pages/customer/Apps'
 import PublicSite from './pages/customer/PublicSite'
@@ -88,6 +89,8 @@ export default function App() {
         <Route path="enquiry/success" element={<CustomerOnly><EnquirySuccess /></CustomerOnly>} />
         <Route path="sell" element={<CustomerOnly><Sell /></CustomerOnly>} />
         <Route path="auth" element={<Auth />} />
+        <Route path="auth/recover" element={<PasswordReset />} />
+        <Route path="auth/reset" element={<PasswordReset confirm />} />
         <Route path="brand/login" element={<BrandAuth />} />
         <Route path="brand/register" element={<BrandAuth initialMode="register" />} />
         <Route path="creator/login" element={<CreatorAuth />} />
@@ -141,12 +144,13 @@ export default function App() {
         </Route>
       </Route>
 
-      <Route path="brand" element={<RequireAuth><BrandLayout /></RequireAuth>}>
+      <Route path="brand" element={<RequireAuth roles={['brand', 'seller']}><BrandLayout /></RequireAuth>}>
         <Route index element={<BrandCollaboration />} />
         <Route path="campaigns" element={<BrandCollaboration />} />
+        <Route path="creators" element={<BrandCollaboration />} />
       </Route>
 
-      <Route path="creator" element={<RequireAuth roles={['customer', 'seller']} loginPath="/creator/login"><CreatorLayout /></RequireAuth>}>
+      <Route path="creator" element={<RequireAuth roles={['creator', 'seller']} loginPath="/creator/login"><CreatorLayout /></RequireAuth>}>
         <Route index element={<CreatorSocialPlatform />} />
         <Route path="collaborations" element={<CreatorCollaboration />} />
       </Route>

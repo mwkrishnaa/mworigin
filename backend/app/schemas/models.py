@@ -92,12 +92,22 @@ class LoginIn(BaseModel):
     password: str
 
 
+class PasswordResetRequestIn(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirmIn(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class UserOut(ORMModel):
     id: str
     email: EmailStr
     name: str
     phone: str
     role: str
+    account_type: str
     is_active: bool
     created_at: datetime
 
@@ -765,12 +775,35 @@ class CreatorPlatformIn(BaseModel):
 
 class CreatorProfileIn(BaseModel):
     display_name: str = Field(min_length=2, max_length=120)
+    username: str | None = Field(default=None, min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9._-]+$")
     bio: str = Field(default="", max_length=3000)
     category: str = Field(min_length=2, max_length=120)
     location: str = Field(default="", max_length=100)
     portfolio_url: str = Field(default="", max_length=500)
     platforms: list[CreatorPlatformIn] = Field(default_factory=list, max_length=10)
     is_discoverable: bool = True
+
+    @field_validator("portfolio_url")
+    @classmethod
+    def valid_portfolio_url(cls, value: str) -> str:
+        if not value:
+            return value
+        parsed = urlparse(value.strip())
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Portfolio URL must use HTTPS")
+        return value.strip()
+
+
+class CreatorRegisterIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    name: str = Field(min_length=2, max_length=120)
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9._-]+$")
+    bio: str = Field(default="", max_length=3000)
+    category: str = Field(min_length=2, max_length=120)
+    location: str = Field(default="", max_length=100)
+    portfolio_url: str = Field(default="", max_length=500)
+    platforms: list[CreatorPlatformIn] = Field(default_factory=list, max_length=10)
 
     @field_validator("portfolio_url")
     @classmethod
@@ -830,6 +863,30 @@ class BrandAccountCreateIn(BaseModel):
     website_url: str = Field(default="", max_length=500)
     city: str = Field(default="", max_length=100)
     registration_reference: str = Field(default="", max_length=120)
+
+    @field_validator("website_url")
+    @classmethod
+    def valid_brand_website(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            return value
+        parsed = urlparse(value)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Brand website must be a public HTTPS URL")
+        return value
+
+
+class BrandRegisterIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(default="", max_length=20)
+    company_name: str = Field(min_length=2, max_length=160)
+    business_type: Literal["brand", "manufacturer", "distributor", "retailer", "agency", "other"] = "brand"
+    description: str = Field(default="", max_length=5000)
+    website_url: str = Field(default="", max_length=500)
+    city: str = Field(default="", max_length=100)
+    registration_reference: str = Field(min_length=2, max_length=120)
 
     @field_validator("website_url")
     @classmethod

@@ -50,7 +50,7 @@ ALPHABET = string.ascii_uppercase + string.digits
 
 
 def _require_customer(user: User) -> None:
-    if user.role != "customer":
+    if user.role != "customer" or user.account_type != "customer":
         raise Forbidden("Only customer accounts can send enquiries. Sign in with a buyer account.")
 
 
@@ -303,7 +303,7 @@ def _owned_enquiry(db: Session, user: User, enquiry_id: str) -> Enquiry:
     enquiry = db.get(Enquiry, enquiry_id)
     if not enquiry:
         raise NotFound("Enquiry not found")
-    if user.role not in ("customer", "admin"):
+    if user.role not in ("customer", "admin") or (user.role == "customer" and user.account_type != "customer"):
         raise Forbidden("Only customer accounts can view buyer enquiries.")
     if enquiry.customer_id != user.id and user.role != "admin":
         raise Forbidden("You do not have access to this enquiry")

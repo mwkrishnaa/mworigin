@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.core.deps import CurrentSeller, CurrentUser
-from app.core.errors import NotFound, ValidationError
+from app.core.errors import Forbidden, NotFound, ValidationError
 from app.core.utils import paginate, utcnow
 from app.models import Category, Product, Requirement, RequirementQuote, Seller, User
 from app.schemas.models import (
@@ -28,6 +28,11 @@ from app.services.notifications import notify
 router = APIRouter(tags=["requirements"])
 
 ALPHABET = string.ascii_uppercase + string.digits
+
+
+def _require_customer(user: User) -> None:
+    if user.role != "customer" or user.account_type != "customer":
+        raise Forbidden("Only customer accounts can manage buyer requirements")
 
 
 def _requirement_number(db: Session) -> str:
@@ -125,6 +130,7 @@ def create_requirement(
     user: CurrentUser,
     db: Session = Depends(get_db),
 ):
+    _require_customer(user)
     from app.core.rate_limit import limit_enquiry
 
     limit_enquiry(request)
@@ -176,6 +182,7 @@ def my_requirements(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=50),
 ):
+    _require_customer(user)
     query = db.query(Requirement).filter(Requirement.customer_id == user.id)
     if status:
         query = query.filter(Requirement.status == status)
@@ -193,6 +200,7 @@ def my_requirements(
 
 @router.get("/requirements/{requirement_id}", response_model=RequirementDetailOut)
 def my_requirement_detail(requirement_id: str, user: CurrentUser, db: Session = Depends(get_db)):
+    _require_customer(user)
     requirement = db.get(Requirement, requirement_id)
     if not requirement or requirement.customer_id != user.id:
         raise NotFound("Requirement not found")
@@ -201,6 +209,7 @@ def my_requirement_detail(requirement_id: str, user: CurrentUser, db: Session = 
 
 @router.post("/requirements/{requirement_id}/close", response_model=RequirementDetailOut)
 def close_requirement(requirement_id: str, user: CurrentUser, db: Session = Depends(get_db)):
+    _require_customer(user)
     requirement = db.get(Requirement, requirement_id)
     if not requirement or requirement.customer_id != user.id:
         raise NotFound("Requirement not found")

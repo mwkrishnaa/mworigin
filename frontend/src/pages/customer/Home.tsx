@@ -47,7 +47,7 @@ export default function Home() {
               <button className="btn btn-primary" type="submit">Search</button>
             </form>
             <div className="row mt-2">
-              {!user || user.role === 'customer' ? (
+              {!user || (user.role === 'customer' && user.account_type === 'customer') ? (
                 <>
                   <Link className="btn btn-ghost btn-sm" to="/account/requirements">Post a requirement</Link>
                   <span className="small muted">Tell sellers what you need and compare their quotes.</span>

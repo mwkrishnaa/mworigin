@@ -339,7 +339,7 @@ export function WebsiteView({ data, preview = false }: { data: PublicWebsite; pr
             <a href="#contact">Contact</a>
             {user?.role === 'seller' ? (
               <a href={`/site/${website.slug}/admin`} className="site-nav-cart">Seller admin</a>
-            ) : user?.role === 'customer' ? (
+            ) : user?.role === 'customer' && user.account_type === 'customer' ? (
               <a href={`/site/${website.slug}/account`} className="site-nav-cart">My account</a>
             ) : user ? null : (
               <a href={`/site/${website.slug}/login?next=${encodeURIComponent(`/site/${website.slug}/checkout`)}`} className="site-nav-cart">Sign in</a>

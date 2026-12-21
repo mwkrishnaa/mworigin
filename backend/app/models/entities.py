@@ -34,8 +34,21 @@ class User(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     phone: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="customer")
+    account_type: Mapped[str] = mapped_column(String(20), nullable=False, default="customer")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    __table_args__ = (Index("ix_password_reset_tokens_user", "user_id", "expires_at"),)
 
 
 class Seller(Base, TimestampMixin):
@@ -124,6 +137,24 @@ class BrandMembership(Base, TimestampMixin):
     )
 
 
+class BrandCreatorShortlist(Base):
+    __tablename__ = "brand_creator_shortlists"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    brand_account_id: Mapped[str] = mapped_column(
+        ForeignKey("brand_accounts.id", ondelete="CASCADE"), nullable=False
+    )
+    creator_id: Mapped[str] = mapped_column(
+        ForeignKey("creator_profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("brand_account_id", "creator_id", name="uq_brand_shortlist_creator"),
+        Index("ix_brand_shortlist_account_created", "brand_account_id", "created_at"),
+    )
+
+
 class CreatorProfile(Base, TimestampMixin):
     __tablename__ = "creator_profiles"
 
@@ -132,6 +163,7 @@ class CreatorProfile(Base, TimestampMixin):
         ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False, index=True
     )
     display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    username: Mapped[str] = mapped_column(String(32), nullable=False, default="")
     bio: Mapped[str] = mapped_column(Text, nullable=False, default="")
     category: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     location: Mapped[str] = mapped_column(String(100), nullable=False, default="")
@@ -144,6 +176,7 @@ class CreatorProfile(Base, TimestampMixin):
 
     __table_args__ = (
         Index("ix_creator_profiles_category_location", "category", "location"),
+        Index("ix_creator_profiles_username", "username", unique=True),
     )
 
 

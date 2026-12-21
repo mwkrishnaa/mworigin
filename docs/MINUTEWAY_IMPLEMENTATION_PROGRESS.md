@@ -19,9 +19,9 @@
   verified before this work in the isolated development environment.
 - An isolated development database was used for local acceptance; the runtime database and
   acceptance data are intentionally excluded from the repository transfer.
-- Current Alembic revision: `collab002 (head)`. The additive deliverable lineage
-  migration was applied only to the isolated development database; no production
-  database was migrated.
+- Historical Phase 2 baseline revision: `collab002`. The current repository head is
+  `brandcreator005`; the full chain was also applied to a disposable SQLite database during the
+  continuation documented below. No production database was migrated.
 - Existing Seller Commerce and Brand regression flows remain covered by the backend
   suite; no production configuration was changed.
 
@@ -186,3 +186,46 @@ advisory), backend suite **58 passed**, sitemap XML valid and `git diff --check`
 anonymous browser checks, `/auth/me` returned expected `401` responses; public page rendering and
 route metadata succeeded. A disposable SQLite database under `/tmp` was used for browser testing;
 no repository or production database was migrated for this website task.
+
+## Brand/Creator workspace continuation (2026-12-21)
+
+### Implemented
+
+- [x] Persisted Brand/Creator account types separately from the existing marketplace `User.role`;
+      added Creator usernames and role-specific registration/login APIs while retaining the shared
+      identity and secure cookie/session architecture.
+- [x] Account-aware workspace redirects/navigation and backend Brand/Creator restrictions,
+      including denial of customer-only buyer operations to these account types.
+- [x] Added single-use, expiring password-reset tokens stored as hashes; delivery requires SMTP
+      configuration and is reported as unavailable when SMTP is not configured.
+- [x] Added backend Creator discovery filters and Brand-owned Creator shortlists.
+- [x] Added campaign editing with review-state reset, persisted workspace notifications/read state,
+      record-based campaign activity counts, and collaboration completion after all latest
+      deliverables have approval. Deliverable revision lineage remains preserved.
+- [x] Added migration revisions `brandcreator003` (workspace identities),
+      `brandcreator004` (password recovery) and `brandcreator005` (Creator shortlists).
+- [x] Updated Brand and Creator registration screens, password recovery, workspace notification
+      access, Creator discovery/shortlisting and campaign controls.
+
+### Verification
+
+- [x] Full backend suite: **63 passed**.
+- [x] Focused auth, collaboration and Creator Social suites passed.
+- [x] Frontend suite: **6 passed**.
+- [x] TypeScript check and production build passed; Vite reports the existing >500 KB bundle
+      advisory.
+- [x] Full Alembic chain upgraded cleanly to `brandcreator005` in a disposable SQLite database.
+- [x] `git diff --check` passed.
+
+### Still incomplete
+
+- [ ] Brand/Creator team membership and invitations/permissions management.
+- [ ] Full workspace-page coverage for messaging, deliverables/content review, Creator settings,
+      performance reporting and analytics; existing shared workflows are not a substitute for every
+      requested dedicated screen.
+- [ ] Browser-level acceptance of the newly added registration, password-reset, shortlist and
+      collaboration-completion journeys.
+- [ ] Real authorized Meta/Instagram integration, platform metrics, and advanced matching/
+      attribution/promotions roadmap work remain unavailable or unimplemented.
+- [ ] Full completion of all seven requested product phases is not claimed. The remaining roadmap
+      in this document continues to apply.

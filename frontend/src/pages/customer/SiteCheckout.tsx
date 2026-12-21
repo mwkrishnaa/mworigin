@@ -119,7 +119,7 @@ export default function SiteCheckout() {
   if (loading || authLoading) return <div className="container section"><PageLoader /></div>
   if (loadError || !website) return <div className="container section"><ErrorNote message={loadError ?? 'Website not found'} /></div>
 
-  if (user && user.role !== 'customer') {
+  if (user && (user.role !== 'customer' || user.account_type !== 'customer')) {
     return (
       <div className="container section">
         <div className="breadcrumbs"><Link to={`/site/${slug}`}>{website.website.name}</Link> / Checkout</div>

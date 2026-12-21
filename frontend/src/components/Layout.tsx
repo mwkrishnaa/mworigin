@@ -1,9 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Navigate, Outlet, Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { useBasket } from '../lib/basket'
 import { Icon } from './icons'
 import { Spinner } from './ui'
+import { api } from '../lib/api'
+
+interface WorkspaceNotification {
+  id: string
+  title: string
+  body: string
+  link: string
+  read_at: string | null
+  created_at: string
+}
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
@@ -61,7 +71,7 @@ export function PublicLayout() {
             <button type="submit">Search</button>
           </form>
           <div className="im-header-actions">
-            {!user || user.role === 'customer' ? (
+            {!user || (user.role === 'customer' && user.account_type === 'customer') ? (
               <Link to="/basket" className="im-action">
                 <Icon name="cart" />
                 Enquiry Basket
@@ -74,7 +84,7 @@ export function PublicLayout() {
                 <Link className="im-action" to="/brand">Brand Workspace</Link>
                 {user.role === 'admin' ? <Link className="im-action" to="/admin">Admin</Link> : null}
                 {user.role === 'developer' ? <Link className="im-action" to="/developer">Developer</Link> : null}
-                {user.role === 'customer' ? (
+                {user.role === 'customer' && user.account_type === 'customer' ? (
                   <>
                     <Link className="im-get-price" to="/account/requirements">Get Best Price</Link>
                     <Link className="im-action" to="/account/profile">{user.name.split(' ')[0]}</Link>
@@ -173,6 +183,33 @@ function AppShell({
   children: React.ReactNode
 }) {
   const { user, logout } = useAuth()
+  const [notifications, setNotifications] = useState<WorkspaceNotification[]>([])
+  const [notificationError, setNotificationError] = useState('')
+  const [showNotifications, setShowNotifications] = useState(false)
+
+  async function loadNotifications() {
+    try {
+      setNotificationError('')
+      setNotifications(await api.get<WorkspaceNotification[]>('/workspace/notifications'))
+    } catch (reason) {
+      setNotificationError(reason instanceof Error ? reason.message : 'Could not load notifications.')
+    }
+  }
+
+  useEffect(() => {
+    if (user) void loadNotifications()
+    else setNotifications([])
+  }, [user?.id])
+
+  async function markNotificationRead(notification: WorkspaceNotification) {
+    try {
+      await api.post(`/workspace/notifications/${notification.id}/read`)
+      await loadNotifications()
+    } catch (reason) {
+      setNotificationError(reason instanceof Error ? reason.message : 'Could not update notification.')
+    }
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -223,6 +260,18 @@ function AppShell({
         <div className="app-topbar">
           <div style={{ fontWeight: 700 }}>{title}</div>
           <div className="row">
+            {user ? (
+              <button
+                className="btn btn-ghost btn-sm"
+                aria-expanded={showNotifications}
+                onClick={() => {
+                  setShowNotifications((shown) => !shown)
+                  if (!showNotifications) void loadNotifications()
+                }}
+              >
+                Notifications{notifications.some((item) => !item.read_at) ? ` · ${notifications.filter((item) => !item.read_at).length}` : ''}
+              </button>
+            ) : null}
             {user?.role !== 'seller' ? (
               <Link to="/discover" className="small link">
                 View marketplace
@@ -230,6 +279,22 @@ function AppShell({
             ) : null}
           </div>
         </div>
+        {showNotifications ? (
+          <div className="card" role="region" aria-label="Notifications">
+            <div className="row-between"><strong>Notifications</strong><button className="link" onClick={() => void loadNotifications()}>Refresh</button></div>
+            {notificationError ? <p className="small" role="alert">{notificationError}</p> : null}
+            {notifications.length ? notifications.map((item) => (
+              <div className="row-between" key={item.id}>
+                <div>
+                  {item.link ? <Link to={item.link} onClick={() => !item.read_at && void markNotificationRead(item)}>{item.title}</Link> : <strong>{item.title}</strong>}
+                  <div className="small muted">{item.body}</div>
+                  <div className="small muted">{new Date(item.created_at).toLocaleString()}</div>
+                </div>
+                {!item.read_at ? <button className="btn btn-ghost btn-sm" onClick={() => void markNotificationRead(item)}>Mark read</button> : null}
+              </div>
+            )) : <p className="small muted">No notifications yet.</p>}
+          </div>
+        ) : null}
         <div className="app-content">{children}</div>
       </div>
     </div>
@@ -272,6 +337,7 @@ export function BrandLayout() {
       nav={[
         { to: '/brand', label: 'Overview', icon: 'grid', section: 'Marketing' },
         { to: '/brand/campaigns', label: 'Campaigns & creators', icon: 'badge', section: 'Marketing' },
+        { to: '/brand/creators', label: 'Creator discovery', icon: 'search', section: 'Marketing' },
         ...(seller ? [{ to: '/seller', label: 'Seller Commerce', icon: 'store' as const, section: 'Connected workspace' }] : []),
         { to: '/discover', label: 'Discover', icon: 'search', section: 'MinuteWay' },
       ]}
@@ -337,7 +403,9 @@ export function DeveloperLayout() {
   )
 }
 
-function roleHome(user: { role: string }) {
+function roleHome(user: { role: string; account_type: string }) {
+  if (user.account_type === 'brand') return '/brand'
+  if (user.account_type === 'creator') return '/creator'
   if (user.role === 'seller') return '/seller'
   if (user.role === 'admin') return '/admin'
   if (user.role === 'developer') return '/developer'
@@ -355,7 +423,7 @@ export function CustomerOnly({ children }: { children: React.ReactNode }) {
       </div>
     )
   }
-  if (user && user.role !== 'customer') return <Navigate to={roleHome(user)} replace />
+  if (user && (user.role !== 'customer' || user.account_type !== 'customer')) return <Navigate to={roleHome(user)} replace />
   return <>{children}</>
 }
 
@@ -372,7 +440,7 @@ export function RequireAuth({ children, roles, loginPath = '/auth' }: { children
     )
   }
   if (!user) return <Navigate to={`${loginPath}?next=${encodeURIComponent(location.pathname)}`} replace />
-  if (roles && !roles.includes(user.role)) return <Navigate to="/" replace />
+  if (roles && !roles.includes(user.role) && !roles.includes(user.account_type)) return <Navigate to={roleHome(user)} replace />
   return <>{children}</>
 }
 
