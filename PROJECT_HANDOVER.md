@@ -253,12 +253,14 @@ completion transition once the latest deliverables are approved. Brand/Creator A
 workspace checks were extended, and Brand/Creator accounts are denied customer-only buyer actions.
 See `docs/MINUTEWAY_IMPLEMENTATION_PROGRESS.md` for current verification and the remaining work.
 
-Added Alembic revisions are `brandcreator003` through `brandcreator005`. Registration, workspace
+Added Alembic revisions are `brandcreator003` through `brandcreator006`. Registration, workspace
 authorization, password recovery, buyer isolation, search filters, shortlists, notification
 persistence, campaign editing/activity and completion have focused backend coverage. Brand team
 membership/invitations now support persisted invite, accept, decline, role update and revoke flows
-for existing MinuteWay accounts. These changes do not complete all requested Brand/Creator
-workspace pages or the remaining roadmap: richer analytics, fuller Creator account/reporting/settings,
+for existing MinuteWay accounts. The redesign foundation now includes dedicated Brand/Creator
+dashboards, onboarding, canonical profile expansion, team roles, richer discovery filters and a
+guided campaign builder. These changes do not complete all requested Brand/Creator
+workspace pages or the remaining roadmap: fuller Creator account/reporting/settings,
 end-to-end browser acceptance and real Meta integration are still open. No Instagram metrics or real Meta
 connection are claimed.
 

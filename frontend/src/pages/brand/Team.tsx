@@ -89,6 +89,8 @@ export default function BrandTeam() {
               <select value={role} onChange={(event) => setRole(event.target.value)}>
                 <option value="admin">Admin</option>
                 <option value="campaign_manager">Campaign manager</option>
+                <option value="creator_manager">Creator manager</option>
+                <option value="finance">Finance</option>
                 <option value="analyst">Analyst</option>
                 <option value="viewer">Viewer</option>
               </select>
@@ -115,6 +117,8 @@ export default function BrandTeam() {
                           >
                             <option value="admin">Admin</option>
                             <option value="campaign_manager">Campaign manager</option>
+                            <option value="creator_manager">Creator manager</option>
+                            <option value="finance">Finance</option>
                             <option value="analyst">Analyst</option>
                             <option value="viewer">Viewer</option>
                           </select>

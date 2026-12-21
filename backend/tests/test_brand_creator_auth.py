@@ -54,6 +54,12 @@ def test_creator_registration_persists_profile_username_and_restricts_brand_acce
             "portfolio_url": "https://example.com/portfolio",
             "bio": "Local craft creator",
             "platforms": [],
+            "phone": "9876543210",
+            "state": "Telangana",
+            "country": "India",
+            "languages": ["English", "Telugu"],
+            "interests": ["handicrafts", "local-art"],
+            "availability": "available",
         },
     )
     assert response.status_code == 201, response.text
@@ -63,6 +69,9 @@ def test_creator_registration_persists_profile_username_and_restricts_brand_acce
     assert user.account_type == "creator"
     assert profile.username == "creator.one"
     assert profile.category == "handicrafts"
+    assert profile.state == "Telangana"
+    assert profile.languages == ["English", "Telugu"]
+    assert profile.interests == ["handicrafts", "local-art"]
     assert client.post(
         "/api/v1/auth/brand/login",
         json={"email": user.email, "password": "StrongPass123"},

@@ -62,7 +62,11 @@ import AdminCampaigns from './pages/admin/Campaigns'
 import AdminBrands from './pages/admin/Brands'
 import BrandAuth from './pages/brand/Auth'
 import BrandTeam from './pages/brand/Team'
+import BrandDashboard from './pages/brand/Dashboard'
+import BrandOnboarding from './pages/brand/Onboarding'
 import CreatorAuth from './pages/creator/Auth'
+import CreatorDashboard from './pages/creator/Dashboard'
+import CreatorOnboarding from './pages/creator/Onboarding'
 import CreatorDiscovery from './pages/customer/CreatorDiscovery'
 import CreatorSocialPlatform from './pages/customer/CreatorSocialPlatform'
 import CreatorPortfolio from './pages/customer/CreatorPortfolio'
@@ -146,15 +150,41 @@ export default function App() {
       </Route>
 
       <Route path="brand" element={<RequireAuth roles={['brand', 'seller']}><BrandLayout /></RequireAuth>}>
-        <Route index element={<BrandCollaboration />} />
+        <Route index element={<BrandDashboard />} />
+        <Route path="dashboard" element={<BrandDashboard />} />
+        <Route path="onboarding" element={<BrandOnboarding />} />
         <Route path="campaigns" element={<BrandCollaboration />} />
         <Route path="creators" element={<BrandCollaboration />} />
+        <Route path="shortlists" element={<BrandCollaboration />} />
+        <Route path="applications" element={<BrandCollaboration />} />
+        <Route path="invitations" element={<BrandCollaboration />} />
+        <Route path="collaborations" element={<BrandCollaboration />} />
+        <Route path="deliverables" element={<BrandCollaboration />} />
+        <Route path="payments" element={<BrandCollaboration />} />
+        <Route path="analytics" element={<BrandDashboard />} />
         <Route path="team" element={<BrandTeam />} />
+        <Route path="profile" element={<BrandOnboarding />} />
+        <Route path="settings" element={<BrandOnboarding />} />
       </Route>
 
       <Route path="creator" element={<RequireAuth roles={['creator', 'seller']} loginPath="/creator/login"><CreatorLayout /></RequireAuth>}>
-        <Route index element={<CreatorSocialPlatform />} />
+        <Route index element={<CreatorDashboard />} />
+        <Route path="dashboard" element={<CreatorDashboard />} />
+        <Route path="onboarding" element={<CreatorOnboarding />} />
+        <Route path="profile" element={<CreatorOnboarding />} />
+        <Route path="social" element={<CreatorSocialPlatform />} />
+        <Route path="portfolio" element={<CreatorSocialPlatform />} />
+        <Route path="rate-card" element={<CreatorCollaboration />} />
+        <Route path="campaigns" element={<CreatorCollaboration />} />
+        <Route path="applications" element={<CreatorCollaboration />} />
+        <Route path="invitations" element={<CreatorCollaboration />} />
+        <Route path="negotiations" element={<CreatorCollaboration />} />
         <Route path="collaborations" element={<CreatorCollaboration />} />
+        <Route path="agreements" element={<CreatorCollaboration />} />
+        <Route path="deliverables" element={<CreatorCollaboration />} />
+        <Route path="earnings" element={<CreatorCollaboration />} />
+        <Route path="analytics" element={<CreatorDashboard />} />
+        <Route path="settings" element={<CreatorOnboarding />} />
       </Route>
 
       <Route path="admin" element={<RequireAuth roles={['admin']}><AdminLayout /></RequireAuth>}>

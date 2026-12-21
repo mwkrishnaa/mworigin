@@ -282,6 +282,10 @@ def public_creator_profiles(
     q: str | None = Query(default=None, max_length=120),
     category: str | None = Query(default=None, max_length=120),
     location: str | None = Query(default=None, max_length=100),
+    state: str | None = Query(default=None, max_length=100),
+    country: str | None = Query(default=None, max_length=100),
+    language: str | None = Query(default=None, max_length=100),
+    availability: str | None = Query(default=None, pattern="^(available|limited|unavailable)$"),
     platform: str | None = Query(default=None, pattern="^(instagram|youtube|tiktok|facebook|other)$"),
     limit: int = Query(default=20, ge=1, le=50),
 ):
@@ -306,11 +310,22 @@ def public_creator_profiles(
         query = query.filter(CreatorProfile.category.ilike(f"%{category.strip()}%"))
     if location:
         query = query.filter(CreatorProfile.location.ilike(f"%{location.strip()}%"))
+    if state:
+        query = query.filter(CreatorProfile.state.ilike(f"%{state.strip()}%"))
+    if country:
+        query = query.filter(CreatorProfile.country.ilike(f"%{country.strip()}%"))
+    if availability:
+        query = query.filter(CreatorProfile.availability == availability)
     rows = query.order_by(CreatorProfile.updated_at.desc()).limit(limit).all()
     result = []
     for profile in rows:
         platforms = profile.platforms or []
         if platform and not any(item.get("platform") == platform for item in platforms):
+            continue
+        if language and not any(
+            language.lower() in str(value).lower()
+            for value in (profile.languages or [])
+        ):
             continue
         result.append({
             "id": profile.id,
@@ -319,6 +334,22 @@ def public_creator_profiles(
             "bio": profile.bio,
             "category": profile.category,
             "location": profile.location,
+            "state": profile.state,
+            "country": profile.country,
+            "phone": profile.phone,
+            "languages": profile.languages or [],
+            "interests": profile.interests or [],
+            "profile_image_path": profile.profile_image_path,
+            "website_url": profile.website_url,
+            "availability": profile.availability,
+            "onboarding_completed": profile.onboarding_completed,
+            "state": profile.state,
+            "country": profile.country,
+            "languages": profile.languages or [],
+            "interests": profile.interests or [],
+            "profile_image_path": profile.profile_image_path,
+            "website_url": profile.website_url,
+            "availability": profile.availability,
             "portfolio_url": profile.portfolio_url,
             "platforms": platforms,
             "audience_source": profile.audience_source,

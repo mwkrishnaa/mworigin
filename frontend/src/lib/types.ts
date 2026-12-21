@@ -45,7 +45,7 @@ export interface PublicCreatorProfile {
     url: string
     followers: number | null
     audience_location: string
-    rates: { deliverable: string; rate_paise: number }[]
+    rates: { deliverable: string; rate_paise: number; delivery_days?: number; revision_count?: number; usage_rights?: string; exclusivity?: string; add_ons?: string[] }[]
   }[]
   audience_source: string
   followers_count?: number
@@ -214,6 +214,11 @@ export interface BrandCampaign {
   target_city: string
   target_category: string
   target_interests?: string[]
+  target_state?: string
+  target_country?: string
+  target_languages?: string[]
+  target_age_groups?: string[]
+  deliverables?: string[]
   creator_required?: boolean
   budget_paise: number
   creator_budget_paise?: number
@@ -237,6 +242,12 @@ export interface BrandAccount {
   description: string
   website_url: string
   city: string
+  state?: string
+  country?: string
+  phone?: string
+  category?: string
+  logo_path?: string
+  onboarding_completed?: boolean
   seller_id: string | null
   verification_status: string
   verification_note: string
@@ -269,13 +280,22 @@ export interface CreatorProfile {
   bio: string
   category: string
   location: string
+  state?: string
+  country?: string
+  phone?: string
+  languages?: string[]
+  interests?: string[]
+  profile_image_path?: string
+  website_url?: string
+  availability?: 'available' | 'limited' | 'unavailable'
+  onboarding_completed?: boolean
   portfolio_url: string
   platforms: {
     platform: string
     url: string
     followers: number | null
     audience_location: string
-    rates: { deliverable: string; rate_paise: number }[]
+    rates: { deliverable: string; rate_paise: number; delivery_days?: number; revision_count?: number; usage_rights?: string; exclusivity?: string; add_ons?: string[] }[]
   }[]
   audience_data: Record<string, { followers?: number; source: string }>
   audience_source: string

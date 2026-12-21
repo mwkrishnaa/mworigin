@@ -249,3 +249,26 @@ no repository or production database was migrated for this website task.
 
 - [x] Focused Brand auth, team, collaboration and Creator Social suites pass.
 - [x] Frontend TypeScript and production build pass.
+
+## Complete Brand/Creator redesign foundation
+
+### Implemented
+
+- [x] Added dedicated `/brand/dashboard`, `/brand/onboarding` and `/creator/dashboard`,
+      `/creator/onboarding` route surfaces with real data hooks.
+- [x] Expanded Brand and Creator canonical profile fields for location, state, country,
+      language, interests, availability, phone, website and onboarding state.
+- [x] Added Creator rate-card delivery, revision, usage, exclusivity and add-on fields.
+- [x] Added Brand discovery filters for state, country, language, audience location,
+      follower range and availability.
+- [x] Added a guided seven-step campaign builder shell, audience/deliverable fields and
+      campaign cancellation.
+- [x] Added separate Brand navigation and Creator navigation with the requested workspace
+      information architecture and aliases.
+- [x] Added `brandcreator006` for expanded workspace profile and campaign targeting fields.
+
+### Verification
+
+- [x] Full backend suite passed.
+- [x] Frontend tests and production build passed.
+- [x] Migration chain upgrades to `brandcreator006` on disposable SQLite.

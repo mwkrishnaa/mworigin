@@ -733,6 +733,11 @@ class ProductOut(ORMModel):
 class CreatorRateIn(BaseModel):
     deliverable: str = Field(min_length=2, max_length=80)
     rate_paise: int = Field(ge=0, le=100_000_000_000)
+    delivery_days: int = Field(default=7, ge=1, le=365)
+    revision_count: int = Field(default=1, ge=0, le=20)
+    usage_rights: str = Field(default="", max_length=300)
+    exclusivity: str = Field(default="", max_length=300)
+    add_ons: list[str] = Field(default_factory=list, max_length=20)
 
 
 class CreatorPlatformIn(BaseModel):
@@ -779,6 +784,15 @@ class CreatorProfileIn(BaseModel):
     bio: str = Field(default="", max_length=3000)
     category: str = Field(min_length=2, max_length=120)
     location: str = Field(default="", max_length=100)
+    state: str = Field(default="", max_length=100)
+    country: str = Field(default="India", max_length=100)
+    phone: str = Field(default="", max_length=20)
+    languages: list[str] = Field(default_factory=list, max_length=20)
+    interests: list[str] = Field(default_factory=list, max_length=30)
+    profile_image_path: str = Field(default="", max_length=300)
+    website_url: str = Field(default="", max_length=500)
+    availability: Literal["available", "limited", "unavailable"] = "available"
+    onboarding_completed: bool = False
     portfolio_url: str = Field(default="", max_length=500)
     platforms: list[CreatorPlatformIn] = Field(default_factory=list, max_length=10)
     is_discoverable: bool = True
@@ -802,6 +816,14 @@ class CreatorRegisterIn(BaseModel):
     bio: str = Field(default="", max_length=3000)
     category: str = Field(min_length=2, max_length=120)
     location: str = Field(default="", max_length=100)
+    state: str = Field(default="", max_length=100)
+    country: str = Field(default="India", max_length=100)
+    phone: str = Field(default="", max_length=20)
+    languages: list[str] = Field(default_factory=list, max_length=20)
+    interests: list[str] = Field(default_factory=list, max_length=30)
+    profile_image_path: str = Field(default="", max_length=300)
+    website_url: str = Field(default="", max_length=500)
+    availability: Literal["available", "limited", "unavailable"] = "available"
     portfolio_url: str = Field(default="", max_length=500)
     platforms: list[CreatorPlatformIn] = Field(default_factory=list, max_length=10)
 
@@ -862,6 +884,12 @@ class BrandAccountCreateIn(BaseModel):
     description: str = Field(default="", max_length=5000)
     website_url: str = Field(default="", max_length=500)
     city: str = Field(default="", max_length=100)
+    state: str = Field(default="", max_length=100)
+    country: str = Field(default="India", max_length=100)
+    phone: str = Field(default="", max_length=20)
+    category: str = Field(default="", max_length=120)
+    logo_path: str = Field(default="", max_length=300)
+    onboarding_completed: bool = False
     registration_reference: str = Field(default="", max_length=120)
 
     @field_validator("website_url")
@@ -886,6 +914,11 @@ class BrandRegisterIn(BaseModel):
     description: str = Field(default="", max_length=5000)
     website_url: str = Field(default="", max_length=500)
     city: str = Field(default="", max_length=100)
+    state: str = Field(default="", max_length=100)
+    country: str = Field(default="India", max_length=100)
+    phone: str = Field(default="", max_length=20)
+    category: str = Field(default="", max_length=120)
+    logo_path: str = Field(default="", max_length=300)
     registration_reference: str = Field(min_length=2, max_length=120)
 
     @field_validator("website_url")
@@ -908,6 +941,12 @@ class BrandAccountOut(BaseModel):
     description: str
     website_url: str
     city: str
+    state: str = ""
+    country: str = "India"
+    phone: str = ""
+    category: str = ""
+    logo_path: str = ""
+    onboarding_completed: bool = False
     seller_id: str | None
     verification_status: str
     verification_note: str
@@ -921,11 +960,11 @@ class BrandAccountReviewIn(BaseModel):
 
 class BrandMembershipInviteIn(BaseModel):
     email: EmailStr
-    role: Literal["admin", "campaign_manager", "analyst", "viewer"] = "viewer"
+    role: Literal["admin", "campaign_manager", "creator_manager", "finance", "analyst", "viewer"] = "viewer"
 
 
 class BrandMembershipUpdateIn(BaseModel):
-    role: Literal["admin", "campaign_manager", "analyst", "viewer"] | None = None
+    role: Literal["admin", "campaign_manager", "creator_manager", "finance", "analyst", "viewer"] | None = None
     status: Literal["active", "revoked"] | None = None
 
 
@@ -955,6 +994,11 @@ class BrandCampaignIn(BaseModel):
     target_city: str = Field(default="", max_length=100)
     target_category: str = Field(default="", max_length=120)
     target_interests: list[str] = Field(default_factory=list, max_length=20)
+    target_state: str = Field(default="", max_length=100)
+    target_country: str = Field(default="India", max_length=100)
+    target_languages: list[str] = Field(default_factory=list, max_length=20)
+    target_age_groups: list[str] = Field(default_factory=list, max_length=20)
+    deliverables: list[str] = Field(default_factory=list, max_length=30)
     creator_required: bool = False
     budget_paise: int = Field(default=0, ge=0, le=100_000_000_000)
     creator_budget_paise: int = Field(default=0, ge=0, le=100_000_000_000)

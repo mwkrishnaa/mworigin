@@ -18,6 +18,11 @@ const initialForm = {
   target_city: '',
   target_category: '',
   target_interests_text: '',
+  target_state: '',
+  target_country: 'India',
+  target_languages_text: '',
+  target_age_groups_text: '',
+  deliverables_text: '',
   budget_paise: '',
   creator_budget_paise: '',
   affiliate_budget_paise: '',
@@ -36,10 +41,15 @@ export default function BrandCollaboration() {
   const { seller } = useAuth()
   const [brandAccountId, setBrandAccountId] = useState('')
   const [form, setForm] = useState(initialForm)
-  const [search, setSearch] = useState({ q: '', category: '', location: '', platform: '', content_type: '', max_rate: '' })
+  const [search, setSearch] = useState({
+    q: '', category: '', location: '', state: '', country: 'India', language: '',
+    audience_location: '', availability: '', platform: '', content_type: '',
+    min_followers: '', max_followers: '', max_rate: '',
+  })
   const [filters, setFilters] = useState(search)
   const [busy, setBusy] = useState('')
   const [editingCampaignId, setEditingCampaignId] = useState('')
+  const [campaignStep, setCampaignStep] = useState(1)
   const [message, setMessage] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const accounts = useApi<BrandAccount[]>('/brand/accounts')
@@ -65,6 +75,13 @@ export default function BrandCollaboration() {
     q: filters.q,
     category: filters.category,
     location: filters.location,
+    state: filters.state,
+    country: filters.country,
+    language: filters.language,
+    audience_location: filters.audience_location,
+    availability: filters.availability,
+    min_followers: filters.min_followers || undefined,
+    max_followers: filters.max_followers || undefined,
     platform: filters.platform,
     content_type: filters.content_type,
     max_rate_paise: filters.max_rate ? Math.round(Number(filters.max_rate) * 100) : undefined,
@@ -100,6 +117,11 @@ export default function BrandCollaboration() {
         creator_budget_paise: Math.round(Number(form.creator_budget_paise || 0) * 100),
         affiliate_budget_paise: Math.round(Number(form.affiliate_budget_paise || 0) * 100),
         target_interests: form.target_interests_text.split(',').map((item) => item.trim()).filter(Boolean).slice(0, 20),
+        target_state: form.target_state,
+        target_country: form.target_country,
+        target_languages: form.target_languages_text.split(',').map((item) => item.trim()).filter(Boolean),
+        target_age_groups: form.target_age_groups_text.split(',').map((item) => item.trim()).filter(Boolean),
+        deliverables: form.deliverables_text.split(',').map((item) => item.trim()).filter(Boolean),
         starts_at: form.starts_at ? new Date(form.starts_at).toISOString() : null,
         ends_at: form.ends_at ? new Date(form.ends_at).toISOString() : null,
       }
@@ -126,6 +148,11 @@ export default function BrandCollaboration() {
       target_city: campaign.target_city,
       target_category: campaign.target_category,
       target_interests_text: (campaign.target_interests ?? []).join(', '),
+      target_state: campaign.target_state ?? '',
+      target_country: campaign.target_country ?? 'India',
+      target_languages_text: (campaign.target_languages ?? []).join(', '),
+      target_age_groups_text: (campaign.target_age_groups ?? []).join(', '),
+      deliverables_text: (campaign.deliverables ?? []).join(', '),
       budget_paise: String(campaign.budget_paise / 100),
       creator_budget_paise: String((campaign.creator_budget_paise ?? 0) / 100),
       affiliate_budget_paise: String((campaign.affiliate_budget_paise ?? 0) / 100),
@@ -294,6 +321,20 @@ export default function BrandCollaboration() {
       <div className="card mb-2">
         <h2>{editingCampaignId ? 'Edit campaign' : 'Create a campaign'}</h2>
         <p className="small muted">Campaign budget, creator compensation and affiliate commission are tracked separately. Campaigns require admin review; MinuteWay does not collect ad spend or creator payouts.</p>
+        <div className="row mb-2" role="tablist" aria-label="Campaign builder steps">
+          {['Campaign', 'Audience', 'Platforms', 'Deliverables', 'Creators', 'Budget', 'Review'].map((label, index) => (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={campaignStep === index + 1}
+              className={`btn btn-sm ${campaignStep === index + 1 ? 'btn-primary' : 'btn-ghost'}`}
+              key={label}
+              onClick={() => setCampaignStep(index + 1)}
+            >
+              {index + 1}. {label}
+            </button>
+          ))}
+        </div>
         <form className="stack" onSubmit={(event) => void createCampaign(event)}>
           <div className="grid-2">
             <label className="field">Campaign title<input required minLength={3} maxLength={160} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} /></label>
@@ -319,8 +360,13 @@ export default function BrandCollaboration() {
             <label className="field">Creator compensation budget (₹)<input type="number" min="0" step="0.01" value={form.creator_budget_paise} onChange={(event) => setForm({ ...form, creator_budget_paise: event.target.value })} /></label>
             <label className="field">Affiliate commission budget (₹)<input type="number" min="0" step="0.01" value={form.affiliate_budget_paise} onChange={(event) => setForm({ ...form, affiliate_budget_paise: event.target.value })} /></label>
             <label className="field">Target city<input maxLength={100} value={form.target_city} onChange={(event) => setForm({ ...form, target_city: event.target.value })} /></label>
+            <label className="field">Target state<input maxLength={100} value={form.target_state} onChange={(event) => setForm({ ...form, target_state: event.target.value })} /></label>
+            <label className="field">Target country<input maxLength={100} value={form.target_country} onChange={(event) => setForm({ ...form, target_country: event.target.value })} /></label>
             <label className="field">Target category<input maxLength={120} value={form.target_category} onChange={(event) => setForm({ ...form, target_category: event.target.value })} /></label>
             <label className="field">Audience interests<input maxLength={1000} placeholder="Toys, family activities, handicrafts" value={form.target_interests_text} onChange={(event) => setForm({ ...form, target_interests_text: event.target.value })} /><span className="hint">Comma-separated interests; up to 20.</span></label>
+            <label className="field">Languages<input placeholder="English, Telugu" value={form.target_languages_text} onChange={(event) => setForm({ ...form, target_languages_text: event.target.value })} /></label>
+            <label className="field">Age groups<input placeholder="18-24, 25-34" value={form.target_age_groups_text} onChange={(event) => setForm({ ...form, target_age_groups_text: event.target.value })} /></label>
+            <label className="field">Requested deliverables<input placeholder="Reel, Story, Feed post" value={form.deliverables_text} onChange={(event) => setForm({ ...form, deliverables_text: event.target.value })} /></label>
             <label className="field">Starts (optional)<input type="datetime-local" value={form.starts_at} onChange={(event) => setForm({ ...form, starts_at: event.target.value })} /></label>
             <label className="field">Ends (optional)<input type="datetime-local" value={form.ends_at} onChange={(event) => setForm({ ...form, ends_at: event.target.value })} /></label>
           </div>
@@ -361,6 +407,7 @@ export default function BrandCollaboration() {
                 <div className="row mt-1">
                   {['approved', 'paused'].includes(campaign.status) ? <button className="btn btn-primary btn-sm" disabled={busy === campaign.id} onClick={() => void runAction(campaign.id, () => api.post(actionPath(`/brand/campaigns/${campaign.id}/activate`)))}>{campaign.status === 'paused' ? 'Resume' : 'Activate'}</button> : null}
                   {campaign.status === 'active' ? <button className="btn btn-ghost btn-sm" disabled={busy === campaign.id} onClick={() => void runAction(campaign.id, () => api.post(actionPath(`/brand/campaigns/${campaign.id}/pause`)))}>Pause</button> : null}
+                  {!['completed', 'cancelled'].includes(campaign.status) ? <button className="btn btn-ghost btn-sm" disabled={busy === campaign.id} onClick={() => void runAction(campaign.id, () => api.post(actionPath(`/brand/campaigns/${campaign.id}/cancel`)))}>Cancel</button> : null}
                   {campaign.status !== 'active' && campaign.status !== 'completed' ? <button className="btn btn-ghost btn-sm" onClick={() => editCampaign(campaign)}>Edit</button> : null}
                   <span className="small muted">Budget {formatINR(campaign.budget_paise)}</span>
                 </div>
@@ -375,8 +422,17 @@ export default function BrandCollaboration() {
         <form className="row mb-2" onSubmit={(event) => { event.preventDefault(); setFilters(search) }}>
           <input placeholder="Name or username" value={search.q} onChange={(event) => setSearch({ ...search, q: event.target.value })} />
           <input placeholder="Category" value={search.category} onChange={(event) => setSearch({ ...search, category: event.target.value })} />
-          <input placeholder="Location" value={search.location} onChange={(event) => setSearch({ ...search, location: event.target.value })} />
+          <input placeholder="City" value={search.location} onChange={(event) => setSearch({ ...search, location: event.target.value })} />
+          <input placeholder="State" value={search.state} onChange={(event) => setSearch({ ...search, state: event.target.value })} />
+          <input placeholder="Country" value={search.country} onChange={(event) => setSearch({ ...search, country: event.target.value })} />
+          <input placeholder="Language" value={search.language} onChange={(event) => setSearch({ ...search, language: event.target.value })} />
+          <input placeholder="Audience location" value={search.audience_location} onChange={(event) => setSearch({ ...search, audience_location: event.target.value })} />
+          <input type="number" min="0" placeholder="Minimum followers" value={search.min_followers} onChange={(event) => setSearch({ ...search, min_followers: event.target.value })} />
+          <input type="number" min="0" placeholder="Maximum followers" value={search.max_followers} onChange={(event) => setSearch({ ...search, max_followers: event.target.value })} />
           <input type="number" min="0" step="0.01" placeholder="Max rate ₹" value={search.max_rate} onChange={(event) => setSearch({ ...search, max_rate: event.target.value })} />
+          <select value={search.availability} onChange={(event) => setSearch({ ...search, availability: event.target.value })}>
+            <option value="">Any availability</option><option value="available">Available</option><option value="limited">Limited</option><option value="unavailable">Unavailable</option>
+          </select>
           <select value={search.platform} onChange={(event) => setSearch({ ...search, platform: event.target.value })}>
             <option value="">Any platform</option>{['instagram', 'youtube', 'tiktok', 'facebook'].map((item) => <option key={item}>{item}</option>)}
           </select>
@@ -391,7 +447,7 @@ export default function BrandCollaboration() {
               <div className="card" key={creator.id}>
                 <strong>{creator.display_name}</strong>
                 <div className="small muted">@{creator.username}</div>
-                <div className="small muted">{creator.category} · {creator.location || 'Location not set'}</div>
+                <div className="small muted">{creator.category} · {[creator.location, creator.state, creator.country].filter(Boolean).join(', ') || 'Location not set'} · {creator.availability || 'availability not set'}</div>
                 <p className="small">{creator.bio}</p>
                 <div className="small">Audience figures: {creator.audience_source.replaceAll('_', ' ')}</div>
                 {creator.portfolio_url ? <a href={creator.portfolio_url} target="_blank" rel="noreferrer">Portfolio</a> : null}

@@ -335,10 +335,19 @@ export function BrandLayout() {
       role="Brand Platform"
       title="Marketing workspace"
       nav={[
-        { to: '/brand', label: 'Overview', icon: 'grid', section: 'Marketing' },
-        { to: '/brand/campaigns', label: 'Campaigns & creators', icon: 'badge', section: 'Marketing' },
-        { to: '/brand/creators', label: 'Creator discovery', icon: 'search', section: 'Marketing' },
+        { to: '/brand/dashboard', label: 'Overview', icon: 'grid', section: 'Marketing' },
+        { to: '/brand/profile', label: 'Business profile', icon: 'store', section: 'Business' },
+        { to: '/brand/campaigns', label: 'Campaigns', icon: 'badge', section: 'Marketing' },
+        { to: '/brand/creators', label: 'Creator discovery', icon: 'search', section: 'Creators' },
+        { to: '/brand/shortlists', label: 'Shortlists', icon: 'check', section: 'Creators' },
+        { to: '/brand/applications', label: 'Applications', icon: 'inbox', section: 'Creators' },
+        { to: '/brand/invitations', label: 'Invitations', icon: 'plus', section: 'Creators' },
+        { to: '/brand/collaborations', label: 'Collaboration CRM', icon: 'layers', section: 'Work' },
+        { to: '/brand/deliverables', label: 'Deliverable review', icon: 'check', section: 'Work' },
+        { to: '/brand/payments', label: 'Payments', icon: 'chart', section: 'Finance' },
+        { to: '/brand/analytics', label: 'Analytics', icon: 'chart', section: 'Finance' },
         { to: '/brand/team', label: 'Team & invitations', icon: 'user', section: 'Marketing' },
+        { to: '/brand/settings', label: 'Settings', icon: 'shield', section: 'Account' },
         ...(seller ? [{ to: '/seller', label: 'Seller Commerce', icon: 'store' as const, section: 'Connected workspace' }] : []),
         { to: '/discover', label: 'Discover', icon: 'search', section: 'MinuteWay' },
       ]}
@@ -354,8 +363,21 @@ export function CreatorLayout() {
       role="Creator workspace"
       title="Creator Studio"
       nav={[
-        { to: '/creator', label: 'Home feed', icon: 'grid', section: 'Creator' },
-        { to: '/creator/collaborations', label: 'Collaborations', icon: 'user', section: 'Creator' },
+        { to: '/creator/dashboard', label: 'Dashboard', icon: 'grid', section: 'Creator' },
+        { to: '/creator/profile', label: 'My profile', icon: 'user', section: 'Profile' },
+        { to: '/creator/social', label: 'Social accounts', icon: 'globe', section: 'Profile' },
+        { to: '/creator/portfolio', label: 'Portfolio', icon: 'layers', section: 'Profile' },
+        { to: '/creator/rate-card', label: 'Rate card', icon: 'chart', section: 'Profile' },
+        { to: '/creator/campaigns', label: 'Campaign marketplace', icon: 'search', section: 'Opportunities' },
+        { to: '/creator/applications', label: 'Applications', icon: 'inbox', section: 'Opportunities' },
+        { to: '/creator/invitations', label: 'Invitations', icon: 'plus', section: 'Opportunities' },
+        { to: '/creator/negotiations', label: 'Negotiations', icon: 'badge', section: 'Work' },
+        { to: '/creator/collaborations', label: 'Collaborations', icon: 'user', section: 'Work' },
+        { to: '/creator/agreements', label: 'Agreements', icon: 'check', section: 'Work' },
+        { to: '/creator/deliverables', label: 'Deliverables', icon: 'box', section: 'Work' },
+        { to: '/creator/earnings', label: 'Earnings', icon: 'chart', section: 'Finance' },
+        { to: '/creator/analytics', label: 'Analytics', icon: 'chart', section: 'Finance' },
+        { to: '/creator/settings', label: 'Settings', icon: 'shield', section: 'Account' },
         { to: '/creators', label: 'Creator discovery', icon: 'search', section: 'MinuteWay' },
       ]}
     >
