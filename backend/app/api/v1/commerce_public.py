@@ -17,6 +17,7 @@ from app.schemas.models import (
     PublicOrderCreateIn,
     PublicOrderOut,
 )
+from app.services import advertising
 from app.services.commerce import checkout_from_handoff, invoice_html, place_order, public_order_out
 
 router = APIRouter(tags=["public commerce"])
@@ -77,6 +78,17 @@ def create_order(
     _require_customer(user)
     website = _published_website(db, slug)
     order = place_order(db, website, payload, user.id if user else None)
+    advertising.record_ad_conversion(
+        db,
+        click_event_id=payload.ad_click_id,
+        conversion_type="order",
+        seller_id=website.seller_id,
+        product_ids={item.product_id for item in payload.items},
+        order_id=order.id,
+        value_paise=order.total_paise,
+        evidence_status="platform_order_created",
+    )
+    db.commit()
     return public_order_out(db, order)
 
 

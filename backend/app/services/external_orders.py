@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import NotFound, ValidationError
 from app.core.utils import utcnow
 from app.models import (
+    AdConversion,
     ExternalCheckoutReferral,
     ExternalOrderEvent,
     Order,
@@ -20,6 +21,7 @@ from app.models import (
 )
 from app.schemas.models import ExternalOrderEventIn, ExternalOrderTrackingOut, ExternalOrderTrackingEventOut
 from app.services.commerce import order_number
+from app.services.advertising import record_ad_conversion
 from app.services.notifications import notify
 
 EVENT_ORDER_STATUS = {
@@ -296,6 +298,23 @@ def record_event(
     referral.total_paise = amount_paise
     referral.currency = payload.currency.upper()
     referral.last_event_at = occurred_at
+
+    if order.status in {"confirmed", "packed", "shipped", "delivered"}:
+        attributed_referral = db.query(AdConversion).filter(
+            AdConversion.referral_id == referral.id,
+            AdConversion.conversion_type == "referral",
+        ).first()
+        if attributed_referral:
+            record_ad_conversion(
+                db,
+                click_event_id=attributed_referral.click_event_id,
+                conversion_type="order",
+                seller_id=referral.seller_id,
+                product_ids={referral.product_id} if referral.product_id else set(),
+                order_id=order.id,
+                value_paise=order.total_paise,
+                evidence_status="supplier_reported",
+            )
 
     if referral.customer_user_id:
         notify(

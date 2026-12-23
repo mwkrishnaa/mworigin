@@ -14,6 +14,7 @@ from app.models import (
     CreatorComment,
     CreatorContentReport,
     CreatorFollow,
+    CreatorMetricSnapshot,
     CreatorModerationAppeal,
     CreatorPost,
     CreatorPostLike,
@@ -21,7 +22,13 @@ from app.models import (
     CreatorSocialConnection,
     User,
 )
-from app.schemas.models import CreatorAppealIn, CreatorCommentIn, CreatorPostIn, CreatorReportIn
+from app.schemas.models import (
+    CreatorAnalyticsSharingIn,
+    CreatorAppealIn,
+    CreatorCommentIn,
+    CreatorPostIn,
+    CreatorReportIn,
+)
 from app.services import audit
 from app.services import creator_media
 from app.services.creator_social_oauth import (
@@ -33,6 +40,8 @@ from app.services.creator_social_oauth import (
     refresh_connection,
     save_connection,
     start_authorization,
+    INSIGHTS_SCOPE,
+    sync_creator_insights,
 )
 
 router = APIRouter(tags=["creator social"])
@@ -282,10 +291,6 @@ def public_creator_profiles(
     q: str | None = Query(default=None, max_length=120),
     category: str | None = Query(default=None, max_length=120),
     location: str | None = Query(default=None, max_length=100),
-    state: str | None = Query(default=None, max_length=100),
-    country: str | None = Query(default=None, max_length=100),
-    language: str | None = Query(default=None, max_length=100),
-    availability: str | None = Query(default=None, pattern="^(available|limited|unavailable)$"),
     platform: str | None = Query(default=None, pattern="^(instagram|youtube|tiktok|facebook|other)$"),
     limit: int = Query(default=20, ge=1, le=50),
 ):
@@ -310,22 +315,11 @@ def public_creator_profiles(
         query = query.filter(CreatorProfile.category.ilike(f"%{category.strip()}%"))
     if location:
         query = query.filter(CreatorProfile.location.ilike(f"%{location.strip()}%"))
-    if state:
-        query = query.filter(CreatorProfile.state.ilike(f"%{state.strip()}%"))
-    if country:
-        query = query.filter(CreatorProfile.country.ilike(f"%{country.strip()}%"))
-    if availability:
-        query = query.filter(CreatorProfile.availability == availability)
     rows = query.order_by(CreatorProfile.updated_at.desc()).limit(limit).all()
     result = []
     for profile in rows:
         platforms = profile.platforms or []
         if platform and not any(item.get("platform") == platform for item in platforms):
-            continue
-        if language and not any(
-            language.lower() in str(value).lower()
-            for value in (profile.languages or [])
-        ):
             continue
         result.append({
             "id": profile.id,
@@ -334,22 +328,6 @@ def public_creator_profiles(
             "bio": profile.bio,
             "category": profile.category,
             "location": profile.location,
-            "state": profile.state,
-            "country": profile.country,
-            "phone": profile.phone,
-            "languages": profile.languages or [],
-            "interests": profile.interests or [],
-            "profile_image_path": profile.profile_image_path,
-            "website_url": profile.website_url,
-            "availability": profile.availability,
-            "onboarding_completed": profile.onboarding_completed,
-            "state": profile.state,
-            "country": profile.country,
-            "languages": profile.languages or [],
-            "interests": profile.interests or [],
-            "profile_image_path": profile.profile_image_path,
-            "website_url": profile.website_url,
-            "availability": profile.availability,
             "portfolio_url": profile.portfolio_url,
             "platforms": platforms,
             "audience_source": profile.audience_source,
@@ -673,9 +651,95 @@ def social_accounts(user: CurrentUser, db: Session = Depends(get_db)):
         "scopes": row.scopes,
         "status": "expired" if row.expires_at and _as_utc(row.expires_at) <= utcnow() else row.status,
         "last_error_code": row.last_error_code,
+        "last_synced_at": row.last_synced_at,
+        "last_sync_status": row.last_sync_status,
+        "last_sync_error": row.last_sync_error,
         "expires_at": row.expires_at,
         "connected_at": row.connected_at,
     } for row in rows]
+
+
+def _creator_metric_rows(db: Session, profile_id: str) -> list[dict]:
+    rows = db.query(CreatorMetricSnapshot).filter(
+        CreatorMetricSnapshot.creator_profile_id == profile_id,
+    ).order_by(CreatorMetricSnapshot.captured_at.desc()).all()
+    latest = {}
+    for row in rows:
+        latest.setdefault(row.metric, {
+            "metric": row.metric,
+            "value": row.value,
+            "source": row.source,
+            "captured_at": row.captured_at,
+        })
+    return list(latest.values())
+
+
+@router.get("/creator/analytics")
+def creator_analytics(user: CurrentUser, db: Session = Depends(get_db)):
+    profile = _creator_profile(db, user)
+    return {
+        "sharing_enabled": profile.analytics_sharing_enabled,
+        "sharing_updated_at": profile.analytics_sharing_updated_at,
+        "metrics": _creator_metric_rows(db, profile.id),
+    }
+
+
+@router.put("/creator/analytics-sharing")
+def update_creator_analytics_sharing(
+    payload: CreatorAnalyticsSharingIn,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+):
+    profile = _creator_profile(db, user)
+    profile.analytics_sharing_enabled = payload.enabled
+    profile.analytics_sharing_updated_at = utcnow()
+    audit.record(
+        db, user,
+        "creator.analytics_sharing_enabled" if payload.enabled else "creator.analytics_sharing_disabled",
+        "creator_profile",
+        profile.id,
+    )
+    db.commit()
+    return {
+        "sharing_enabled": profile.analytics_sharing_enabled,
+        "sharing_updated_at": profile.analytics_sharing_updated_at,
+    }
+
+
+@router.post("/creator/social/accounts/{connection_id}/sync")
+def sync_social_account_insights(
+    connection_id: str,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+):
+    profile = _creator_profile(db, user)
+    connection = db.get(CreatorSocialConnection, connection_id)
+    if not connection or connection.user_id != user.id:
+        raise NotFound("Social account connection not found")
+    if connection.provider != PROVIDER:
+        raise ValidationError("This social provider does not support analytics sync")
+    if connection.status != "connected":
+        raise Conflict("Reconnect the social account before syncing analytics")
+    if INSIGHTS_SCOPE not in (connection.scopes or []):
+        raise Forbidden("The Instagram insights permission was not granted")
+    try:
+        count, captured_at = sync_creator_insights(db, connection, profile)
+    except SocialProviderError as exc:
+        connection.last_synced_at = utcnow()
+        connection.last_sync_status = "error"
+        connection.last_sync_error = str(exc)[:80]
+        db.commit()
+        if str(exc) == "reconnect_required":
+            raise Conflict("Reconnect the Instagram account before syncing analytics") from exc
+        if str(exc) == "provider_not_configured":
+            raise HTTPException(status_code=503, detail="Instagram analytics is not configured") from exc
+        raise HTTPException(status_code=502, detail="Instagram analytics sync failed") from exc
+    connection.last_synced_at = captured_at
+    connection.last_sync_status = "success"
+    connection.last_sync_error = ""
+    audit.record(db, user, "creator.analytics_synced", "creator_social_connection", connection.id)
+    db.commit()
+    return {"status": "success", "metrics_updated": count, "captured_at": captured_at}
 
 
 @router.get("/creator/blocks")

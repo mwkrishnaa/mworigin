@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { formatDate, formatINR, titleCase } from '../lib/format'
 import { api } from '../lib/api'
+import { clearAdClick, currentAdClickId } from '../lib/ads'
 import { sellerTypeLabel } from '../lib/sellerTypes'
 import { useSiteCart } from '../lib/siteCart'
 import { trackSiteVisit } from '../lib/siteVisits'
@@ -258,7 +259,9 @@ export function WebsiteView({ data, preview = false }: { data: PublicWebsite; pr
           product_id: product?.id ?? null,
           quantity: 1,
           return_url: `${window.location.origin}/external-orders`,
+          ad_click_id: currentAdClickId(),
         })
+        clearAdClick()
         window.location.assign(result.redirect_url)
       } catch {
         window.open(website.checkout_url, '_blank', 'noreferrer')

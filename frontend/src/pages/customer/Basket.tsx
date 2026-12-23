@@ -5,6 +5,7 @@ import { api } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
 import { useBasket } from '../../lib/basket'
 import { formatINR } from '../../lib/format'
+import { clearAdClick, currentAdClickId } from '../../lib/ads'
 import { ENQUIRY_TYPE_OPTIONS } from '../../lib/sellerTypes'
 import type { Enquiry } from '../../lib/types'
 
@@ -95,8 +96,10 @@ export default function Basket() {
         payment_terms_preference: form.payment_terms_preference,
         delivery_preference: form.delivery_preference,
         idempotency_key: basket.checkoutKey,
+        ad_click_id: currentAdClickId(),
       }
       const result = await api.post<{ enquiries: Enquiry[] }>('/enquiries', payload)
+      clearAdClick()
       sessionStorage.setItem('mw:last-enquiries', JSON.stringify(result.enquiries))
       basket.clear()
       navigate('/enquiry/success')

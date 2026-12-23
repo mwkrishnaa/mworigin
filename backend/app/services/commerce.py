@@ -202,6 +202,13 @@ def place_order(db: Session, website: SellerWebsite, payload, user_id: str | Non
     seller = db.get(Seller, website.seller_id)
     if not seller or seller.status != "active":
         raise NotFound("Seller not found")
+    if payload.idempotency_key:
+        existing = db.query(Order).filter(
+            Order.seller_id == seller.id,
+            Order.idempotency_key == payload.idempotency_key,
+        ).first()
+        if existing:
+            return existing
 
     quantities: dict[str, int] = {}
     for row in payload.items:
@@ -275,6 +282,12 @@ def place_order(db: Session, website: SellerWebsite, payload, user_id: str | Non
         verification_status="pending" if verification_code else "not_required",
         notes=payload.notes.strip(),
         source="handoff" if handoff else "website",
+        attribution={
+            "channel": "whatsapp" if payload.extension_data.get("channel") == "whatsapp" else ("handoff" if handoff else "website"),
+            "website_id": website.id,
+            "campaign_id": payload.extension_data.get("campaign_id", ""),
+        },
+        idempotency_key=payload.idempotency_key,
     )
     db.add(order)
     db.flush()

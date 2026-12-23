@@ -176,13 +176,17 @@ function AppShell({
   title,
   role,
   children,
+  headerExtras,
 }: {
   nav: { to: string; label: string; icon: Parameters<typeof Icon>[0]['name']; section?: string }[]
   title: string
   role: string
   children: React.ReactNode
+  headerExtras?: React.ReactNode
 }) {
   const { user, logout } = useAuth()
+  const [collapsed, setCollapsed] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [notifications, setNotifications] = useState<WorkspaceNotification[]>([])
   const [notificationError, setNotificationError] = useState('')
   const [showNotifications, setShowNotifications] = useState(false)
@@ -211,8 +215,17 @@ function AppShell({
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${collapsed ? ' app-shell-collapsed' : ''}${mobileNavOpen ? ' app-shell-mobile-open' : ''}`}>
       <aside className="sidebar">
+        <button
+          className="icon-btn studio-sidebar-toggle"
+          type="button"
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed((value) => !value)}
+        >
+          <Icon name="layers" />
+        </button>
         <Logo light />
         <div>
           <div className="small" style={{ color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
@@ -258,8 +271,16 @@ function AppShell({
       </aside>
       <div className="app-main">
         <div className="app-topbar">
-          <div style={{ fontWeight: 700 }}>{title}</div>
+          <div className="studio-topbar-title">
+            <button className="icon-btn studio-mobile-menu" type="button" aria-label="Open navigation" onClick={() => setMobileNavOpen((value) => !value)}>
+              <Icon name="layers" />
+            </button>
+            <div>
+              <div style={{ fontWeight: 700 }}>{title}</div>
+            </div>
+          </div>
           <div className="row">
+            {headerExtras}
             {user ? (
               <button
                 className="btn btn-ghost btn-sm"
@@ -305,22 +326,21 @@ export function SellerLayout() {
   return (
     <AppShell
       role="Seller workspace"
-      title="Seller dashboard"
+      title="MinuteWay Seller"
       nav={[
-        { to: '/seller', label: 'Overview', icon: 'grid', section: 'Marketplace' },
-        { to: '/seller/products', label: 'Products', icon: 'box', section: 'Marketplace' },
-        { to: '/seller/catalogues', label: 'Catalogues', icon: 'layers', section: 'Marketplace' },
-        { to: '/seller/enquiries', label: 'Buyer enquiries', icon: 'inbox', section: 'Marketplace' },
-        { to: '/seller/requirements', label: 'Requirements', icon: 'inbox', section: 'Marketplace' },
-        { to: '/seller/verification', label: 'Verification', icon: 'badge', section: 'Marketplace' },
-        { to: '/seller/analytics', label: 'Analytics', icon: 'chart', section: 'Marketplace' },
-        { to: '/seller/brand', label: 'Brand collaboration', icon: 'badge', section: 'Marketing' },
-        { to: '/seller/profile', label: 'Business profile', icon: 'user', section: 'Marketplace' },
-        { to: '/seller/orders', label: 'Orders', icon: 'box', section: 'Commerce' },
-        { to: '/seller/inventory', label: 'Inventory', icon: 'layers', section: 'Commerce' },
-        { to: '/seller/website', label: 'Website', icon: 'globe', section: 'Commerce' },
-        { to: '/seller/apps', label: 'App marketplace', icon: 'apps', section: 'Apps' },
-        { to: '/seller/integrations', label: 'Integrations', icon: 'plug', section: 'Apps' },
+        { to: '/seller', label: 'Overview', icon: 'grid', section: 'Workspace' },
+        { to: '/seller/crm', label: 'Inbox & CRM', icon: 'inbox', section: 'CRM' },
+        { to: '/seller/leads', label: 'Customers & Leads', icon: 'user', section: 'CRM' },
+        { to: '/brand', label: 'Brand Studio', icon: 'badge', section: 'Growth' },
+        { to: '/seller/products', label: 'Products & Catalogue', icon: 'box', section: 'Commerce' },
+        { to: '/seller/orders', label: 'Orders', icon: 'cart', section: 'Commerce' },
+        { to: '/seller/shipping', label: 'Shipping & Fulfilment', icon: 'globe', section: 'Commerce' },
+        { to: '/seller/marketing', label: 'Marketing & Campaigns', icon: 'badge', section: 'Growth' },
+        { to: '/seller/ads', label: 'Sponsored ads', icon: 'badge', section: 'Growth' },
+        { to: '/seller/ai', label: 'AI Business Assistant', icon: 'shield', section: 'Intelligence' },
+        { to: '/seller/analytics', label: 'Analytics', icon: 'chart', section: 'Intelligence' },
+        { to: '/seller/integrations', label: 'Integrations', icon: 'plug', section: 'Platform' },
+        { to: '/seller/settings', label: 'Settings', icon: 'layers', section: 'Platform' },
       ]}
     >
       <Outlet />
@@ -330,24 +350,58 @@ export function SellerLayout() {
 
 export function BrandLayout() {
   const { seller } = useAuth()
+  const [accountId, setAccountId] = useState('')
+  const [accounts, setAccounts] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => {
+    api.get<{ id: string; name: string }[]>('/brand/accounts')
+      .then((rows) => {
+        setAccounts(rows)
+        setAccountId(rows[0]?.id ?? '')
+      })
+      .catch(() => setAccounts([]))
+  }, [])
   return (
     <AppShell
       role="Brand Platform"
-      title="Marketing workspace"
+      title="Brand Studio"
+      headerExtras={
+        <>
+          <select
+            className="studio-header-select"
+            aria-label="Business portfolio"
+            value={accountId}
+            onChange={(event) => setAccountId(event.target.value)}
+          >
+            {accounts.length ? accounts.map((account) => (
+              <option key={account.id} value={account.id}>{account.name}</option>
+            )) : <option value="">No business connected</option>}
+          </select>
+          <select className="studio-header-select" aria-label="Ad account" defaultValue="" disabled>
+            <option value="">Ad accounts unavailable</option>
+          </select>
+          <Link to="/discover" className="small link studio-marketplace-link">Marketplace</Link>
+        </>
+      }
       nav={[
-        { to: '/brand/dashboard', label: 'Overview', icon: 'grid', section: 'Marketing' },
-        { to: '/brand/profile', label: 'Business profile', icon: 'store', section: 'Business' },
-        { to: '/brand/campaigns', label: 'Campaigns', icon: 'badge', section: 'Marketing' },
-        { to: '/brand/creators', label: 'Creator discovery', icon: 'search', section: 'Creators' },
-        { to: '/brand/shortlists', label: 'Shortlists', icon: 'check', section: 'Creators' },
-        { to: '/brand/applications', label: 'Applications', icon: 'inbox', section: 'Creators' },
-        { to: '/brand/invitations', label: 'Invitations', icon: 'plus', section: 'Creators' },
-        { to: '/brand/collaborations', label: 'Collaboration CRM', icon: 'layers', section: 'Work' },
-        { to: '/brand/deliverables', label: 'Deliverable review', icon: 'check', section: 'Work' },
-        { to: '/brand/payments', label: 'Payments', icon: 'chart', section: 'Finance' },
-        { to: '/brand/analytics', label: 'Analytics', icon: 'chart', section: 'Finance' },
+        { to: '/brand', label: 'Overview', icon: 'grid', section: 'Marketing' },
+        { to: '/brand/campaigns', label: 'Campaigns', icon: 'badge', section: 'Advertising' },
+        { to: '/brand/ad-groups', label: 'Ad groups', icon: 'layers', section: 'Advertising' },
+        { to: '/brand/ads', label: 'Ads', icon: 'box', section: 'Advertising' },
+        { to: '/brand/creative-studio', label: 'Creative studio', icon: 'check', section: 'Creative' },
+        { to: '/brand/media-library', label: 'Media library', icon: 'apps', section: 'Creative' },
+        { to: '/brand/audiences', label: 'Audiences', icon: 'user', section: 'Creative' },
+        { to: '/brand/placements', label: 'Placements', icon: 'globe', section: 'Creative' },
+        { to: '/brand/creators', label: 'Creator marketplace', icon: 'search', section: 'Creators' },
+        { to: '/brand/partnerships', label: 'Partnerships', icon: 'badge', section: 'Creators' },
+        { to: '/brand/catalog', label: 'Product catalog', icon: 'box', section: 'Commerce' },
+        { to: '/brand/promotions', label: 'Promotions', icon: 'badge', section: 'Commerce' },
+        { to: '/brand/leads', label: 'Lead center', icon: 'inbox', section: 'Commerce' },
+        { to: '/brand/analytics', label: 'Analytics', icon: 'chart', section: 'Reporting' },
+        { to: '/brand/experiments', label: 'Experiments', icon: 'shield', section: 'Reporting' },
+        { to: '/brand/billing', label: 'Billing', icon: 'cart', section: 'Account' },
+        { to: '/brand/integrations', label: 'Integrations', icon: 'plug', section: 'Account' },
+        { to: '/brand/developer', label: 'Developer tools', icon: 'apps', section: 'Account' },
         { to: '/brand/team', label: 'Team & invitations', icon: 'user', section: 'Marketing' },
-        { to: '/brand/settings', label: 'Settings', icon: 'shield', section: 'Account' },
         ...(seller ? [{ to: '/seller', label: 'Seller Commerce', icon: 'store' as const, section: 'Connected workspace' }] : []),
         { to: '/discover', label: 'Discover', icon: 'search', section: 'MinuteWay' },
       ]}
@@ -363,21 +417,8 @@ export function CreatorLayout() {
       role="Creator workspace"
       title="Creator Studio"
       nav={[
-        { to: '/creator/dashboard', label: 'Dashboard', icon: 'grid', section: 'Creator' },
-        { to: '/creator/profile', label: 'My profile', icon: 'user', section: 'Profile' },
-        { to: '/creator/social', label: 'Social accounts', icon: 'globe', section: 'Profile' },
-        { to: '/creator/portfolio', label: 'Portfolio', icon: 'layers', section: 'Profile' },
-        { to: '/creator/rate-card', label: 'Rate card', icon: 'chart', section: 'Profile' },
-        { to: '/creator/campaigns', label: 'Campaign marketplace', icon: 'search', section: 'Opportunities' },
-        { to: '/creator/applications', label: 'Applications', icon: 'inbox', section: 'Opportunities' },
-        { to: '/creator/invitations', label: 'Invitations', icon: 'plus', section: 'Opportunities' },
-        { to: '/creator/negotiations', label: 'Negotiations', icon: 'badge', section: 'Work' },
-        { to: '/creator/collaborations', label: 'Collaborations', icon: 'user', section: 'Work' },
-        { to: '/creator/agreements', label: 'Agreements', icon: 'check', section: 'Work' },
-        { to: '/creator/deliverables', label: 'Deliverables', icon: 'box', section: 'Work' },
-        { to: '/creator/earnings', label: 'Earnings', icon: 'chart', section: 'Finance' },
-        { to: '/creator/analytics', label: 'Analytics', icon: 'chart', section: 'Finance' },
-        { to: '/creator/settings', label: 'Settings', icon: 'shield', section: 'Account' },
+        { to: '/creator', label: 'Home feed', icon: 'grid', section: 'Creator' },
+        { to: '/creator/collaborations', label: 'Collaborations', icon: 'user', section: 'Creator' },
         { to: '/creators', label: 'Creator discovery', icon: 'search', section: 'MinuteWay' },
       ]}
     >
@@ -399,6 +440,7 @@ export function AdminLayout() {
         { to: '/admin/reports', label: 'Reports', icon: 'flag' },
         { to: '/admin/moderation', label: 'Listings', icon: 'shield' },
         { to: '/admin/campaigns', label: 'Campaign review', icon: 'shield' },
+        { to: '/admin/ads', label: 'Sponsored ads', icon: 'badge' },
         { to: '/admin/enquiries', label: 'Enquiries', icon: 'inbox' },
         { to: '/admin/categories', label: 'Categories', icon: 'layers' },
         { to: '/admin/integrations', label: 'Integrations', icon: 'plug' },

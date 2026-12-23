@@ -808,6 +808,10 @@ class CreatorProfileIn(BaseModel):
         return value.strip()
 
 
+class CreatorAnalyticsSharingIn(BaseModel):
+    enabled: bool
+
+
 class CreatorRegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
@@ -1169,6 +1173,7 @@ class EnquiryCreateIn(BaseModel):
     payment_terms_preference: str = Field(default="", max_length=120)
     delivery_preference: str = Field(default="", max_length=120)
     idempotency_key: str = Field(min_length=8, max_length=80)
+    ad_click_id: str = Field(default="", max_length=36)
 
     @field_validator("enquiry_type")
     @classmethod
@@ -1599,6 +1604,99 @@ class LeadOut(ORMModel):
     product_name: str
     product_external_id: str
     status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class CrmCustomerOut(ORMModel):
+    id: str
+    seller_id: str
+    customer_user_id: str | None
+    name: str
+    email: str
+    phone: str
+    company: str
+    channel: str
+    lead_status: str
+    source_lead_id: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class CrmCustomerDetailOut(CrmCustomerOut):
+    enquiry_count: int = 0
+    quotation_count: int = 0
+    order_count: int = 0
+    follow_up_count: int = 0
+
+
+class CrmFollowUpIn(BaseModel):
+    customer_id: str = Field(min_length=36, max_length=36)
+    enquiry_id: str | None = Field(default=None, max_length=36)
+    order_id: str | None = Field(default=None, max_length=36)
+    title: str = Field(min_length=2, max_length=200)
+    note: str = Field(default="", max_length=4000)
+    due_at: datetime
+
+
+class InstagramConnectionIn(BaseModel):
+    instagram_account_id: str = Field(min_length=1, max_length=200)
+    page_id: str = Field(default="", max_length=200)
+    username: str = Field(default="", max_length=100)
+    access_token: str = Field(min_length=20, max_length=8000)
+
+
+class InstagramConnectionOut(ORMModel):
+    id: str
+    instagram_account_id: str
+    page_id: str
+    username: str
+    scopes: list[str]
+    status: str
+    expires_at: datetime | None
+    last_error: str
+    connected_at: datetime | None
+    created_at: datetime
+
+
+class ChannelMessageOut(ORMModel):
+    id: str
+    provider_message_id: str
+    direction: str
+    sender_external_id: str
+    recipient_external_id: str
+    body: str
+    media: list
+    status: str
+    provider_timestamp: datetime | None
+    created_at: datetime
+
+
+class ChannelConversationOut(ORMModel):
+    id: str
+    customer_id: str | None
+    provider: str
+    external_thread_id: str
+    participant_external_id: str
+    participant_name: str
+    status: str
+    unread_count: int
+    last_message_at: datetime | None
+    messages: list[ChannelMessageOut] = Field(default_factory=list)
+
+
+class CrmFollowUpOut(ORMModel):
+    id: str
+    seller_id: str
+    customer_id: str
+    enquiry_id: str | None
+    order_id: str | None
+    title: str
+    note: str
+    due_at: datetime
+    status: str
+    assigned_user_id: str | None
+    completed_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -2079,6 +2177,8 @@ class OrderOut(ORMModel):
     notes: str
     internal_notes: str
     source: str
+    attribution: dict = Field(default_factory=dict)
+    idempotency_key: str = ""
     website_slug: str = ""
     website_name: str = ""
     seller_name: str = ""
@@ -2182,6 +2282,8 @@ class PublicOrderCreateIn(BaseModel):
     handoff_token: str | None = Field(default=None, max_length=48)
     visitor_id: str = Field(default="", max_length=48)
     extension_data: dict = Field(default_factory=dict)
+    idempotency_key: str = Field(default="", max_length=80)
+    ad_click_id: str = Field(default="", max_length=36)
 
     @field_validator("customer_email")
     @classmethod
@@ -2225,6 +2327,7 @@ class ExternalCheckoutIn(BaseModel):
     variant_id: str | None = Field(default=None, max_length=36)
     product_id: str | None = Field(default=None, max_length=36)
     return_url: str | None = Field(default=None, max_length=500)
+    ad_click_id: str = Field(default="", max_length=36)
 
     @field_validator("return_url")
     @classmethod

@@ -93,6 +93,131 @@ class Seller(Base, TimestampMixin):
     __table_args__ = (Index("ix_sellers_city_type", "city", "seller_type"),)
 
 
+class CrmCustomer(Base, TimestampMixin):
+    __tablename__ = "crm_customers"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    seller_id: Mapped[str] = mapped_column(ForeignKey("sellers.id", ondelete="CASCADE"), nullable=False)
+    customer_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    name: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    email: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    phone: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    company: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    channel: Mapped[str] = mapped_column(String(30), nullable=False, default="marketplace")
+    lead_status: Mapped[str] = mapped_column(String(30), nullable=False, default="new")
+    source_lead_id: Mapped[str | None] = mapped_column(
+        ForeignKey("integration_leads.id", ondelete="SET NULL")
+    )
+    merged_into_id: Mapped[str | None] = mapped_column(
+        ForeignKey("crm_customers.id", ondelete="SET NULL")
+    )
+
+    __table_args__ = (
+        Index("ix_crm_customers_seller_status", "seller_id", "lead_status"),
+        Index("ix_crm_customers_seller_email", "seller_id", "email"),
+        Index("ix_crm_customers_seller_phone", "seller_id", "phone"),
+        Index("ix_crm_customers_seller_user", "seller_id", "customer_user_id"),
+    )
+
+
+class CrmFollowUp(Base, TimestampMixin):
+    __tablename__ = "crm_follow_ups"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    seller_id: Mapped[str] = mapped_column(ForeignKey("sellers.id", ondelete="CASCADE"), nullable=False)
+    customer_id: Mapped[str] = mapped_column(ForeignKey("crm_customers.id", ondelete="CASCADE"), nullable=False)
+    enquiry_id: Mapped[str | None] = mapped_column(ForeignKey("enquiries.id", ondelete="SET NULL"))
+    order_id: Mapped[str | None] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"))
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    assigned_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_crm_followups_seller_due", "seller_id", "due_at", "status"),
+        Index("ix_crm_followups_customer", "customer_id", "due_at"),
+    )
+
+
+class InstagramConnection(Base, TimestampMixin):
+    __tablename__ = "instagram_connections"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    seller_id: Mapped[str] = mapped_column(ForeignKey("sellers.id", ondelete="CASCADE"), unique=True, nullable=False)
+    instagram_account_id: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    page_id: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    username: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    scopes: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    token_ciphertext: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending_credentials")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_instagram_connections_account", "instagram_account_id", "status"),
+        Index("ix_instagram_connections_page", "page_id", "status"),
+    )
+
+
+class CrmChannelIdentity(Base, TimestampMixin):
+    __tablename__ = "crm_channel_identities"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    seller_id: Mapped[str] = mapped_column(ForeignKey("sellers.id", ondelete="CASCADE"), nullable=False)
+    customer_id: Mapped[str] = mapped_column(ForeignKey("crm_customers.id", ondelete="CASCADE"), nullable=False)
+    provider: Mapped[str] = mapped_column(String(30), nullable=False)
+    external_user_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    username: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+
+    __table_args__ = (
+        UniqueConstraint("seller_id", "provider", "external_user_id", name="uq_crm_channel_identity"),
+        Index("ix_crm_channel_customer", "seller_id", "customer_id"),
+    )
+
+
+class ChannelConversation(Base, TimestampMixin):
+    __tablename__ = "channel_conversations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    seller_id: Mapped[str] = mapped_column(ForeignKey("sellers.id", ondelete="CASCADE"), nullable=False)
+    customer_id: Mapped[str | None] = mapped_column(ForeignKey("crm_customers.id", ondelete="SET NULL"))
+    provider: Mapped[str] = mapped_column(String(30), nullable=False)
+    external_thread_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    participant_external_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    participant_name: Mapped[str] = mapped_column(String(100), nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="open")
+    unread_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("seller_id", "provider", "external_thread_id", name="uq_channel_conversation"),
+        Index("ix_channel_conversations_seller_status", "seller_id", "status", "last_message_at"),
+    )
+
+
+class ChannelMessage(Base, TimestampMixin):
+    __tablename__ = "channel_messages"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    conversation_id: Mapped[str] = mapped_column(ForeignKey("channel_conversations.id", ondelete="CASCADE"), nullable=False)
+    provider_message_id: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+    direction: Mapped[str] = mapped_column(String(20), nullable=False)
+    sender_external_id: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    recipient_external_id: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    body: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    media: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="received")
+    raw_event: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    provider_timestamp: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_channel_messages_conversation", "conversation_id", "created_at"),
+    )
+
+
 class BrandAccount(Base, TimestampMixin):
     __tablename__ = "brand_accounts"
 
@@ -107,12 +232,6 @@ class BrandAccount(Base, TimestampMixin):
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     website_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     city: Mapped[str] = mapped_column(String(100), nullable=False, default="")
-    state: Mapped[str] = mapped_column(String(100), nullable=False, default="")
-    country: Mapped[str] = mapped_column(String(100), nullable=False, default="India")
-    phone: Mapped[str] = mapped_column(String(20), nullable=False, default="")
-    category: Mapped[str] = mapped_column(String(120), nullable=False, default="")
-    logo_path: Mapped[str] = mapped_column(String(300), nullable=False, default="")
-    onboarding_completed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     registration_reference: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     verification_status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     verification_note: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -173,20 +292,13 @@ class CreatorProfile(Base, TimestampMixin):
     bio: Mapped[str] = mapped_column(Text, nullable=False, default="")
     category: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     location: Mapped[str] = mapped_column(String(100), nullable=False, default="")
-    state: Mapped[str] = mapped_column(String(100), nullable=False, default="")
-    country: Mapped[str] = mapped_column(String(100), nullable=False, default="India")
-    phone: Mapped[str] = mapped_column(String(20), nullable=False, default="")
-    languages: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    interests: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    profile_image_path: Mapped[str] = mapped_column(String(300), nullable=False, default="")
-    website_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
-    availability: Mapped[str] = mapped_column(String(30), nullable=False, default="available")
-    onboarding_completed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     portfolio_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     platforms: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     audience_data: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     audience_source: Mapped[str] = mapped_column(String(30), nullable=False, default="self_reported")
     is_discoverable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    analytics_sharing_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    analytics_sharing_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
 
     __table_args__ = (
@@ -322,11 +434,35 @@ class CreatorSocialConnection(Base, TimestampMixin):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="connected")
     last_error_code: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_sync_status: Mapped[str] = mapped_column(String(20), nullable=False, default="never")
+    last_sync_error: Mapped[str] = mapped_column(String(80), nullable=False, default="")
     connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
     __table_args__ = (
         UniqueConstraint("user_id", "provider", "external_user_id", name="uq_creator_social_account"),
         Index("ix_creator_social_connections_user_status", "user_id", "status"),
+    )
+
+
+class CreatorMetricSnapshot(Base):
+    __tablename__ = "creator_metric_snapshots"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    creator_profile_id: Mapped[str] = mapped_column(
+        ForeignKey("creator_profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    social_connection_id: Mapped[str] = mapped_column(
+        ForeignKey("creator_social_connections.id", ondelete="CASCADE"), nullable=False
+    )
+    metric: Mapped[str] = mapped_column(String(100), nullable=False)
+    value: Mapped[float] = mapped_column(Float, nullable=False)
+    source: Mapped[str] = mapped_column(String(30), nullable=False, default="meta_api")
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+    __table_args__ = (
+        Index("ix_creator_metrics_profile_metric_time", "creator_profile_id", "metric", "captured_at"),
+        Index("ix_creator_metrics_connection_time", "social_connection_id", "captured_at"),
     )
 
 
@@ -358,11 +494,6 @@ class BrandCampaign(Base, TimestampMixin):
     target_city: Mapped[str] = mapped_column(String(100), nullable=False, default="")
     target_category: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     target_interests: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    target_state: Mapped[str] = mapped_column(String(100), nullable=False, default="")
-    target_country: Mapped[str] = mapped_column(String(100), nullable=False, default="India")
-    target_languages: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    target_age_groups: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
-    deliverables: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     creator_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     budget_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     creator_budget_paise: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -927,6 +1058,8 @@ class Order(Base, TimestampMixin):
     notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
     internal_notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="website")
+    attribution: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    idempotency_key: Mapped[str] = mapped_column(String(80), nullable=False, default="")
     placed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -937,6 +1070,7 @@ class Order(Base, TimestampMixin):
         Index("ix_orders_seller_status", "seller_id", "status", "placed_at"),
         Index("ix_orders_customer", "customer_user_id", "placed_at"),
         Index("ix_orders_website", "website_id", "placed_at"),
+        Index("ix_orders_idempotency", "seller_id", "idempotency_key"),
     )
 
 

@@ -127,6 +127,7 @@ export default function SellerOrders() {
             <option value="">All sources</option>
             <option value="website">Website orders</option>
             <option value="handoff">Enquiry handoff</option>
+            <option value="external">External checkout</option>
           </select>
           <label className="small">From<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /></label>
           <label className="small">To<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /></label>

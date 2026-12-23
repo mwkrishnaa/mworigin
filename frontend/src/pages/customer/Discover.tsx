@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ProductCard } from '../../components/ProductCard'
 import { SellerCardView } from '../../components/SellerCard'
+import SponsoredAdSlot from '../../components/SponsoredAdSlot'
 import { EmptyState, ErrorNote, PageLoader, Pagination } from '../../components/ui'
 import { queryString } from '../../lib/api'
 import { SELLER_TYPE_OPTIONS, sellerTypeLabel } from '../../lib/sellerTypes'
@@ -105,10 +106,9 @@ export default function Discover() {
       </div>
 
       {view === 'products' ? (
-        <section className="card mb-2" aria-label="Sponsored promotions">
+        <section className="card mb-2" aria-label="Brand and creator promotions">
           <div className="row-between">
-            <div><div className="eyebrow">Paid placements</div><h2 style={{ margin: 0 }}>Sponsored promotions</h2></div>
-            <span className="badge badge-amber">Sponsored</span>
+            <div><div className="eyebrow">Brand campaigns</div><h2 style={{ margin: 0 }}>Brand and creator promotions</h2></div>
           </div>
           <ErrorNote message={sponsored.error || creatorPromotions.error} />
           {sponsored.loading || creatorPromotions.loading ? <div className="small muted mt-1">Loading promotions…</div> : null}
@@ -116,7 +116,7 @@ export default function Discover() {
             <div className="grid-3 mt-1">
               {(sponsored.data ?? []).map((campaign) => (
                 <article className="card" key={campaign.id}>
-                  <span className="badge badge-amber">Sponsored</span>
+                  <span className="badge">Brand campaign</span>
                   <h3>{campaign.title}</h3>
                   <p className="small">{campaign.brief}</p>
                   <div className="small muted">{campaign.business_name} · {campaign.product_name || 'Business promotion'}</div>
@@ -125,7 +125,7 @@ export default function Discover() {
               ))}
               {(creatorPromotions.data ?? []).map((promotion) => (
                 <article className="card" key={promotion.id}>
-                  <span className="badge badge-amber">Sponsored creator content</span>
+                  <span className="badge">Creator collaboration</span>
                   <h3>{promotion.title}</h3>
                   <p className="small">{promotion.business_name} · Promoted by {promotion.creator_name}</p>
                   {promotion.product_id ? <a href={`/products/${promotion.product_id}`}>{promotion.product_name || 'View product'}</a> : null}
@@ -133,7 +133,7 @@ export default function Discover() {
                 </article>
               ))}
             </div>
-          ) : !sponsored.loading && !creatorPromotions.loading ? <p className="small muted mt-1">No sponsored campaigns in this city yet.</p> : null}
+          ) : !sponsored.loading && !creatorPromotions.loading ? <p className="small muted mt-1">No active brand or creator promotions in this city yet.</p> : null}
         </section>
       ) : null}
 
@@ -173,6 +173,12 @@ export default function Discover() {
               )}
             </select>
           </div>
+
+          <SponsoredAdSlot
+            placement={view === 'products' ? 'discover_products' : 'discover_sellers'}
+            city={params.get('city') ?? ''}
+            category={category}
+          />
 
           <ErrorNote message={result.error} />
           {result.loading ? <PageLoader /> : result.data && result.data.items.length > 0 ? (

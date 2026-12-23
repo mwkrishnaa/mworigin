@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from app.models import Category, Product
+from app.models import AdPlacement, Category, Product
 from app.services.builtin_apps import seed_builtin_apps
 from app.services.trust_engine import ensure_product_identity
 
@@ -22,6 +22,12 @@ REFERENCE_CATEGORIES = [
     ("Toys & Gifts", "toys-gifts", "gift", "Toys, gifts and festive items"),
 ]
 
+AD_PLACEMENTS = [
+    ("marketplace_home", "Marketplace home", 4, 8, ["product", "seller"]),
+    ("discover_products", "Product discovery", 3, 8, ["product"]),
+    ("discover_sellers", "Supplier discovery", 2, 8, ["seller"]),
+]
+
 
 def seed_reference_data(db: Session) -> None:
     """Add missing reference categories without overwriting admin edits."""
@@ -39,6 +45,20 @@ def seed_reference_data(db: Session) -> None:
                 sort_order=index,
             )
         )
+    db.commit()
+    existing_placements = {
+        row.key for row in db.query(AdPlacement.key).all()
+    }
+    for key, label, max_ads, organic_gap, formats in AD_PLACEMENTS:
+        if key not in existing_placements:
+            db.add(AdPlacement(
+                key=key,
+                label=label,
+                enabled=True,
+                max_ads=max_ads,
+                organic_gap=organic_gap,
+                allowed_formats=formats,
+            ))
     db.commit()
     seed_builtin_apps(db)
     for product in db.query(Product).all():

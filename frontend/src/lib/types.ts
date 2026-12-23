@@ -45,7 +45,7 @@ export interface PublicCreatorProfile {
     url: string
     followers: number | null
     audience_location: string
-    rates: { deliverable: string; rate_paise: number; delivery_days?: number; revision_count?: number; usage_rights?: string; exclusivity?: string; add_ons?: string[] }[]
+    rates: { deliverable: string; rate_paise: number }[]
   }[]
   audience_source: string
   followers_count?: number
@@ -214,11 +214,6 @@ export interface BrandCampaign {
   target_city: string
   target_category: string
   target_interests?: string[]
-  target_state?: string
-  target_country?: string
-  target_languages?: string[]
-  target_age_groups?: string[]
-  deliverables?: string[]
   creator_required?: boolean
   budget_paise: number
   creator_budget_paise?: number
@@ -239,15 +234,13 @@ export interface BrandAccount {
   name: string
   slug: string
   business_type: string
+  category?: string
   description: string
   website_url: string
   city: string
   state?: string
   country?: string
   phone?: string
-  category?: string
-  logo_path?: string
-  onboarding_completed?: boolean
   seller_id: string | null
   verification_status: string
   verification_note: string
@@ -285,17 +278,17 @@ export interface CreatorProfile {
   phone?: string
   languages?: string[]
   interests?: string[]
-  profile_image_path?: string
   website_url?: string
-  availability?: 'available' | 'limited' | 'unavailable'
-  onboarding_completed?: boolean
+  availability?: string
+  verified_followers?: number
+  verified_followers_captured_at?: string
   portfolio_url: string
   platforms: {
     platform: string
     url: string
     followers: number | null
     audience_location: string
-    rates: { deliverable: string; rate_paise: number; delivery_days?: number; revision_count?: number; usage_rights?: string; exclusivity?: string; add_ons?: string[] }[]
+    rates: { deliverable: string; rate_paise: number }[]
   }[]
   audience_data: Record<string, { followers?: number; source: string }>
   audience_source: string
@@ -344,6 +337,88 @@ export interface SponsoredCampaign {
   business_slug: string
   product_id: string | null
   product_name: string
+}
+
+export interface AdCreativeRecord {
+  id: string
+  format: 'product' | 'seller'
+  headline: string
+  body: string
+  cta_label: string
+  status: string
+  review_note: string
+}
+
+export interface AdCampaignRecord {
+  id: string
+  seller_id: string | null
+  brand_account_id: string | null
+  advertiser_name: string
+  product_id: string | null
+  product_name: string
+  title: string
+  objective: string
+  placements: string[]
+  target_city: string
+  target_category: string
+  billing_model: 'cpc' | 'cpm'
+  bid_paise: number
+  daily_budget_paise: number
+  budget_paise: number
+  funded_paise: number
+  spent_paise: number
+  starts_at: string | null
+  ends_at: string | null
+  status: string
+  review_note: string
+  reviewed_at: string | null
+  created_at: string
+  creatives: AdCreativeRecord[]
+}
+
+export interface PublicSponsoredAd {
+  campaign_id: string
+  creative_id: string
+  placement: string
+  label: 'Sponsored'
+  format: 'product' | 'seller'
+  headline: string
+  body: string
+  cta_label: string
+  business_name: string
+  business_slug: string
+  product_id: string | null
+  product_name: string
+  destination_path: string
+  event_token: string
+}
+
+export interface AdPlacementRecord {
+  key: string
+  label: string
+  enabled?: boolean
+  max_ads: number
+  organic_gap: number
+  allowed_formats?: string[]
+}
+
+export interface AdAnalyticsRecord {
+  impressions: number
+  viewable_impressions: number
+  clicks: number
+  enquiries: number
+  referrals: number
+  orders: number
+  verified_orders: number
+  supplier_reported_orders: number
+  platform_recorded_orders: number
+  unverified_orders: number
+  ctr_percent: number
+  spend_paise: number
+  cpc_paise: number | null
+  cpm_paise: number | null
+  roas: number | null
+  roas_status: string
 }
 
 export interface CreatorPromotion {

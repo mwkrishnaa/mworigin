@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveAdSlot } from './ads'
+import { clearAdClick, currentAdClickId, rememberAdClick, resolveAdSlot } from './ads'
 
 const readySlot = {
   enabled: true,
@@ -15,6 +15,17 @@ describe('resolveAdSlot', () => {
     expect(resolveAdSlot(readySlot)).toEqual({
       clientId: 'ca-pub-1234567890123456',
       slotId: '1234567890',
+    })
+
+    describe('ad click attribution storage', () => {
+      it('remembers the latest ad click and clears it after conversion submission', () => {
+        rememberAdClick('click-1')
+        expect(currentAdClickId()).toBe('click-1')
+        rememberAdClick('click-2')
+        expect(currentAdClickId()).toBe('click-2')
+        clearAdClick()
+        expect(currentAdClickId()).toBe('')
+      })
     })
   })
 

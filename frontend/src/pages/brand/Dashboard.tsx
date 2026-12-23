@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { EmptyState, ErrorNote, PageLoader, StatusBadge } from '../../components/ui'
 import { formatINR } from '../../lib/format'
@@ -5,6 +6,8 @@ import type { BrandAccount, BrandCampaign, CollaborationRecord } from '../../lib
 import { useApi } from '../../lib/useApi'
 
 export default function BrandDashboard() {
+  const [dateRange, setDateRange] = useState('last_30_days')
+  const [comparison, setComparison] = useState('previous_period')
   const accounts = useApi<BrandAccount[]>('/brand/accounts')
   const selectedBrandId = accounts.data?.[0]?.id || ''
   const analytics = useApi<{
@@ -32,6 +35,29 @@ export default function BrandDashboard() {
         <Link className="btn btn-primary" to="/brand/campaigns">Create campaign</Link>
       </div>
       <ErrorNote message={accounts.error || analytics.error || campaigns.error || collaborations.error} />
+
+      <div className="studio-toolbar mb-2">
+        <select value={dateRange} onChange={(event) => setDateRange(event.target.value)} aria-label="Date range">
+          <option value="today">Today</option>
+          <option value="last_7_days">Last 7 days</option>
+          <option value="last_30_days">Last 30 days</option>
+          <option value="custom">Custom range unavailable</option>
+        </select>
+        <select value={comparison} onChange={(event) => setComparison(event.target.value)} aria-label="Comparison period">
+          <option value="previous_period">Previous period</option>
+          <option value="previous_year">Previous year</option>
+        </select>
+        <div className="small muted">Reporting API: campaign and collaboration counts only</div>
+      </div>
+
+      <div className="card mb-2">
+        <div className="row-between">
+          <div><h2>Campaign performance</h2><p className="small muted">{dateRange.replaceAll('_', ' ')} compared with {comparison.replaceAll('_', ' ')}</p></div>
+        </div>
+        <div className="alert alert-info">
+          Spend, impressions, reach, clicks, CTR, CPC, CPM, conversions, attributed revenue, ROAS and ad-frequency data are not measured by the current backend. No performance values are fabricated.
+        </div>
+      </div>
 
       {accounts.loading || analytics.loading ? <PageLoader /> : analytics.data ? (
         <div className="grid-4 mb-2">

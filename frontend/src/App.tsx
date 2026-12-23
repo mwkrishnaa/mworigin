@@ -59,7 +59,9 @@ import DeveloperApps from './pages/developer/Apps'
 import BrandCollaboration from './pages/seller/BrandCollaboration'
 import CreatorCollaboration from './pages/customer/CreatorCollaboration'
 import AdminCampaigns from './pages/admin/Campaigns'
+import AdminAds from './pages/admin/Ads'
 import AdminBrands from './pages/admin/Brands'
+import AdvertiserAds from './pages/advertising/AdvertiserAds'
 import BrandAuth from './pages/brand/Auth'
 import BrandTeam from './pages/brand/Team'
 import BrandDashboard from './pages/brand/Dashboard'
@@ -70,6 +72,21 @@ import CreatorOnboarding from './pages/creator/Onboarding'
 import CreatorDiscovery from './pages/customer/CreatorDiscovery'
 import CreatorSocialPlatform from './pages/customer/CreatorSocialPlatform'
 import CreatorPortfolio from './pages/customer/CreatorPortfolio'
+import BrandCreatorDiscovery from './pages/brand/CreatorDiscovery'
+import { SellerAiAssistant, SellerCrm, SellerLeads, SellerShipping, SellerUnavailable } from './pages/seller/Crm'
+import {
+  CampaignManager,
+  CampaignWizard,
+  StudioAdGroups,
+  StudioAudiences,
+  StudioCatalog,
+  StudioCreativeStudio,
+  StudioMediaLibrary,
+  StudioPartnerships,
+  StudioPlacements,
+  StudioPromotions,
+  StudioUnavailable,
+} from './pages/brand/Studio'
 import { AboutPage, AdvertisingPage, ContactPage, GuidePage, HowItWorksPage, PrivacyPage, ResourcesPage, TermsPage } from './pages/customer/PublicInfo'
 
 export default function App() {
@@ -134,6 +151,12 @@ export default function App() {
           <Route path="catalogues" element={<SellerCatalogues />} />
           <Route path="enquiries" element={<SellerEnquiries />} />
           <Route path="enquiries/:id" element={<SellerEnquiryDetail />} />
+          <Route path="crm" element={<SellerCrm />} />
+          <Route path="leads" element={<SellerLeads />} />
+          <Route path="shipping" element={<SellerShipping />} />
+          <Route path="marketing" element={<BrandCollaboration />} />
+          <Route path="ai" element={<SellerAiAssistant />} />
+          <Route path="settings" element={<SellerProfilePage />} />
           <Route path="requirements" element={<SellerRequirements />} />
           <Route path="requirements/:id" element={<SellerRequirementDetail />} />
           <Route path="profile" element={<SellerProfilePage />} />
@@ -145,6 +168,7 @@ export default function App() {
           <Route path="integrations" element={<SellerIntegrations />} />
           <Route path="apps" element={<SellerApps />} />
           <Route path="analytics" element={<SellerAnalytics />} />
+          <Route path="ads" element={<AdvertiserAds />} />
           <Route path="brand" element={<BrandCollaboration />} />
         </Route>
       </Route>
@@ -153,8 +177,20 @@ export default function App() {
         <Route index element={<BrandDashboard />} />
         <Route path="dashboard" element={<BrandDashboard />} />
         <Route path="onboarding" element={<BrandOnboarding />} />
-        <Route path="campaigns" element={<BrandCollaboration />} />
-        <Route path="creators" element={<BrandCollaboration />} />
+        <Route path="campaigns" element={<CampaignManager />} />
+        <Route path="campaigns/new" element={<CampaignWizard />} />
+        <Route path="ad-groups" element={<StudioAdGroups />} />
+        <Route path="ads" element={<AdvertiserAds />} />
+        <Route path="creative-studio" element={<StudioCreativeStudio />} />
+        <Route path="media-library" element={<StudioMediaLibrary />} />
+        <Route path="audiences" element={<StudioAudiences />} />
+        <Route path="placements" element={<StudioPlacements />} />
+        <Route path="creators" element={<BrandCreatorDiscovery />} />
+        <Route path="creators/:id" element={<CreatorPortfolio />} />
+        <Route path="partnerships" element={<StudioPartnerships />} />
+        <Route path="catalog" element={<StudioCatalog />} />
+        <Route path="promotions" element={<StudioPromotions />} />
+        <Route path="leads" element={<StudioUnavailable title="Lead center" description="Lead capture and lead-center workflow records are not exposed through a Brand account API." dependency="Lead form, lead record, assignment and follow-up APIs" />} />
         <Route path="shortlists" element={<BrandCollaboration />} />
         <Route path="applications" element={<BrandCollaboration />} />
         <Route path="invitations" element={<BrandCollaboration />} />
@@ -162,6 +198,10 @@ export default function App() {
         <Route path="deliverables" element={<BrandCollaboration />} />
         <Route path="payments" element={<BrandCollaboration />} />
         <Route path="analytics" element={<BrandDashboard />} />
+        <Route path="experiments" element={<StudioUnavailable title="Experiments" description="Campaign experiments and ad split tests have no backend experiment model." dependency="Experiment, variant, assignment and statistical result APIs" />} />
+        <Route path="billing" element={<StudioUnavailable title="Billing" description="No wallet, transactions, invoices or payment methods are linked to a Brand ad account." dependency="Billing account, transaction, invoice and payment method APIs" />} />
+        <Route path="integrations" element={<StudioUnavailable title="Integrations" description="Brand ad-account integrations are not implemented in this workspace." dependency="Connected platform and OAuth integration APIs" />} />
+        <Route path="developer" element={<StudioUnavailable title="Developer tools" description="Developer access is separate and no Brand advertising API keys or webhooks are defined." dependency="Advertising API keys, webhooks and developer API documentation" />} />
         <Route path="team" element={<BrandTeam />} />
         <Route path="profile" element={<BrandOnboarding />} />
         <Route path="settings" element={<BrandOnboarding />} />
@@ -183,7 +223,7 @@ export default function App() {
         <Route path="agreements" element={<CreatorCollaboration />} />
         <Route path="deliverables" element={<CreatorCollaboration />} />
         <Route path="earnings" element={<CreatorCollaboration />} />
-        <Route path="analytics" element={<CreatorDashboard />} />
+        <Route path="analytics" element={<CreatorSocialPlatform />} />
         <Route path="settings" element={<CreatorOnboarding />} />
       </Route>
 
@@ -194,6 +234,7 @@ export default function App() {
         <Route path="reports" element={<AdminReports />} />
         <Route path="moderation" element={<AdminModeration />} />
         <Route path="campaigns" element={<AdminCampaigns />} />
+        <Route path="ads" element={<AdminAds />} />
         <Route path="brands" element={<AdminBrands />} />
         <Route path="apps" element={<AdminApps />} />
         <Route path="categories" element={<AdminCategories />} />

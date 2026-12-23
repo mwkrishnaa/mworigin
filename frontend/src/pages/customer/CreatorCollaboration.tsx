@@ -21,11 +21,6 @@ type PlatformDraft = {
   audience_location: string
   deliverable: string
   rate: string
-  delivery_days: string
-  revision_count: string
-  usage_rights: string
-  exclusivity: string
-  add_ons: string
 }
 
 type RevisionDraft = {
@@ -41,11 +36,6 @@ const emptyPlatform: PlatformDraft = {
   audience_location: '',
   deliverable: 'Reel',
   rate: '',
-  delivery_days: '7',
-  revision_count: '1',
-  usage_rights: '',
-  exclusivity: '',
-  add_ons: '',
 }
 
 export default function CreatorCollaboration() {
@@ -80,11 +70,6 @@ export default function CreatorCollaboration() {
       audience_location: item.audience_location,
       deliverable: item.rates[0]?.deliverable ?? 'Reel',
       rate: item.rates[0] ? String(item.rates[0].rate_paise / 100) : '',
-      delivery_days: String((item.rates[0] as { delivery_days?: number } | undefined)?.delivery_days ?? 7),
-      revision_count: String((item.rates[0] as { revision_count?: number } | undefined)?.revision_count ?? 1),
-      usage_rights: (item.rates[0] as { usage_rights?: string } | undefined)?.usage_rights ?? '',
-      exclusivity: (item.rates[0] as { exclusivity?: string } | undefined)?.exclusivity ?? '',
-      add_ons: ((item.rates[0] as { add_ons?: string[] } | undefined)?.add_ons ?? []).join(', '),
     })) : [{ ...emptyPlatform }])
   }, [profile.data])
 
@@ -118,15 +103,7 @@ export default function CreatorCollaboration() {
           url: item.url,
           followers: item.followers === '' ? null : Number(item.followers),
           audience_location: item.audience_location,
-          rates: item.rate === '' ? [] : [{
-            deliverable: item.deliverable,
-            rate_paise: Math.round(Number(item.rate) * 100),
-            delivery_days: Number(item.delivery_days || 7),
-            revision_count: Number(item.revision_count || 1),
-            usage_rights: item.usage_rights,
-            exclusivity: item.exclusivity,
-            add_ons: item.add_ons.split(',').map((value) => value.trim()).filter(Boolean),
-          }],
+          rates: item.rate === '' ? [] : [{ deliverable: item.deliverable, rate_paise: Math.round(Number(item.rate) * 100) }],
         })),
       })
       await profile.reload()
@@ -240,11 +217,6 @@ export default function CreatorCollaboration() {
                   <label className="field">Audience location<input maxLength={100} value={item.audience_location} onChange={(event) => setPlatforms(platforms.map((row, i) => i === index ? { ...row, audience_location: event.target.value } : row))} /></label>
                   <label className="field">Rate card deliverable<input maxLength={80} value={item.deliverable} onChange={(event) => setPlatforms(platforms.map((row, i) => i === index ? { ...row, deliverable: event.target.value } : row))} /></label>
                   <label className="field">Rate (₹)<input type="number" min="0" step="0.01" value={item.rate} onChange={(event) => setPlatforms(platforms.map((row, i) => i === index ? { ...row, rate: event.target.value } : row))} /></label>
-                  <label className="field">Delivery time (days)<input type="number" min="1" max="365" value={item.delivery_days} onChange={(event) => setPlatforms(platforms.map((row, i) => i === index ? { ...row, delivery_days: event.target.value } : row))} /></label>
-                  <label className="field">Revision count<input type="number" min="0" max="20" value={item.revision_count} onChange={(event) => setPlatforms(platforms.map((row, i) => i === index ? { ...row, revision_count: event.target.value } : row))} /></label>
-                  <label className="field">Usage rights<input maxLength={300} placeholder="Organic posts, 30-day usage" value={item.usage_rights} onChange={(event) => setPlatforms(platforms.map((row, i) => i === index ? { ...row, usage_rights: event.target.value } : row))} /></label>
-                  <label className="field">Exclusivity<input maxLength={300} placeholder="No competing category posts" value={item.exclusivity} onChange={(event) => setPlatforms(platforms.map((row, i) => i === index ? { ...row, exclusivity: event.target.value } : row))} /></label>
-                  <label className="field">Optional add-ons<input placeholder="Extra revision, raw footage" value={item.add_ons} onChange={(event) => setPlatforms(platforms.map((row, i) => i === index ? { ...row, add_ons: event.target.value } : row))} /></label>
                 </div>
                 {platforms.length > 1 ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPlatforms(platforms.filter((_, i) => i !== index))}>Remove platform</button> : null}
               </div>

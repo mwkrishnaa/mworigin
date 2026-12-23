@@ -16,8 +16,10 @@ from app.models import (
     BrandMembership,
     Collaboration,
     CollaborationDeliverable,
+    CreatorMetricSnapshot,
     CreatorPost,
     CreatorProfile,
+    CreatorSocialConnection,
     Notification,
     Product,
     Seller,
@@ -83,12 +85,6 @@ def _brand_account_data(db: Session, account: BrandAccount, user_id: str) -> dic
         description=account.description,
         website_url=account.website_url,
         city=account.city,
-        state=account.state,
-        country=account.country,
-        phone=account.phone,
-        category=account.category,
-        logo_path=account.logo_path,
-        onboarding_completed=account.onboarding_completed,
         seller_id=account.seller_id,
         verification_status=account.verification_status,
         verification_note=account.verification_note,
@@ -216,7 +212,6 @@ def _campaign_data(db: Session, campaign: BrandCampaign) -> dict:
             "creator_required", "budget_paise", "creator_budget_paise", "affiliate_budget_paise",
             "currency", "starts_at",
             "ends_at", "status", "review_note", "reviewed_at", "created_at",
-            "target_state", "target_country", "target_languages", "target_age_groups", "deliverables",
         )},
         "business_name": seller.business_name if seller else (brand.name if brand else ""),
         "business_slug": seller.slug if seller else (brand.slug if brand else ""),
@@ -293,15 +288,6 @@ def get_creator_profile(user: CurrentUser, db: Session = Depends(get_db)):
         "bio": profile.bio,
         "category": profile.category,
         "location": profile.location,
-        "state": profile.state,
-        "country": profile.country,
-        "phone": profile.phone,
-        "languages": profile.languages or [],
-        "interests": profile.interests or [],
-        "profile_image_path": profile.profile_image_path,
-        "website_url": profile.website_url,
-        "availability": profile.availability,
-        "onboarding_completed": profile.onboarding_completed,
         "portfolio_url": profile.portfolio_url,
         "platforms": profile.platforms or [],
         "audience_data": profile.audience_data or {},
@@ -344,15 +330,6 @@ def save_creator_profile(
     profile.bio = payload.bio.strip()
     profile.category = payload.category.strip()
     profile.location = payload.location.strip()
-    profile.state = payload.state.strip()
-    profile.country = payload.country.strip() or "India"
-    profile.phone = payload.phone.strip()
-    profile.languages = [item.strip() for item in payload.languages if item.strip()]
-    profile.interests = [item.strip() for item in payload.interests if item.strip()]
-    profile.profile_image_path = payload.profile_image_path.strip()
-    profile.website_url = payload.website_url.strip()
-    profile.availability = payload.availability
-    profile.onboarding_completed = payload.onboarding_completed
     profile.portfolio_url = payload.portfolio_url
     profile.platforms = platforms
     profile.audience_data = {
@@ -407,12 +384,6 @@ def create_brand_account(payload: BrandAccountCreateIn, user: CurrentUser, db: S
         description=payload.description.strip(),
         website_url=str(payload.website_url) if payload.website_url else "",
         city=payload.city.strip(),
-        state=payload.state.strip(),
-        country=payload.country.strip() or "India",
-        phone=payload.phone.strip(),
-        category=payload.category.strip(),
-        logo_path=payload.logo_path.strip(),
-        onboarding_completed=payload.onboarding_completed,
         registration_reference=payload.registration_reference.strip(),
         verification_status="pending",
         status="active",
@@ -449,35 +420,6 @@ def get_brand_account(brand_account_id: str, user: CurrentUser, db: Session = De
     account = _require_brand_permission(
         db, user.id, brand_account_id, ("owner", "admin", "campaign_manager", "analyst")
     )
-    return _brand_account_data(db, account, user.id)
-
-
-@router.patch("/brand/accounts/{brand_account_id}")
-def update_brand_account(
-    brand_account_id: str,
-    payload: BrandAccountCreateIn,
-    user: CurrentUser,
-    db: Session = Depends(get_db),
-):
-    account = _require_brand_permission(db, user.id, brand_account_id, ("owner", "admin"))
-    account.name = payload.name.strip()
-    account.slug = unique_slug(
-        db, BrandAccount, slugify(payload.name), exclude_id=account.id, max_tries=50
-    )
-    account.business_type = payload.business_type
-    account.description = payload.description.strip()
-    account.website_url = payload.website_url
-    account.city = payload.city.strip()
-    account.state = payload.state.strip()
-    account.country = payload.country.strip() or "India"
-    account.phone = payload.phone.strip()
-    account.category = payload.category.strip()
-    account.logo_path = payload.logo_path.strip()
-    account.registration_reference = payload.registration_reference.strip()
-    account.onboarding_completed = payload.onboarding_completed
-    audit.record(db, user, "brand.account_updated", "brand_account", account.id)
-    db.commit()
-    db.refresh(account)
     return _brand_account_data(db, account, user.id)
 
 
@@ -694,15 +636,10 @@ def discover_creators(
     q: str | None = Query(default=None, max_length=120),
     category: str | None = Query(default=None, max_length=120),
     location: str | None = Query(default=None, max_length=100),
-    state: str | None = Query(default=None, max_length=100),
-    country: str | None = Query(default=None, max_length=100),
-    language: str | None = Query(default=None, max_length=100),
-    audience_location: str | None = Query(default=None, max_length=100),
-    availability: str | None = Query(default=None, pattern="^(available|limited|unavailable)$"),
-    min_followers: int | None = Query(default=None, ge=0),
-    max_followers: int | None = Query(default=None, ge=0),
     platform: str | None = Query(default=None, pattern="^(instagram|youtube|tiktok|facebook|other)$"),
     content_type: str | None = Query(default=None, pattern="^(post|reel|story)$"),
+    min_verified_followers: int | None = Query(default=None, ge=0),
+    max_verified_followers: int | None = Query(default=None, ge=0),
     max_rate_paise: int | None = Query(default=None, ge=0),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=50),
@@ -717,12 +654,6 @@ def discover_creators(
         query = query.filter(CreatorProfile.category.ilike(f"%{category.strip()}%"))
     if location:
         query = query.filter(CreatorProfile.location.ilike(f"%{location.strip()}%"))
-    if state:
-        query = query.filter(CreatorProfile.state.ilike(f"%{state.strip()}%"))
-    if country:
-        query = query.filter(CreatorProfile.country.ilike(f"%{country.strip()}%"))
-    if availability:
-        query = query.filter(CreatorProfile.availability == availability)
     if q:
         term = f"%{q.strip()}%"
         query = query.filter(or_(
@@ -740,31 +671,23 @@ def discover_creators(
             ).exists()
         )
     rows = query.order_by(CreatorProfile.updated_at.desc()).all()
+    verified_followers = _shared_verified_followers(db, rows)
     selected = []
     for profile in rows:
         platforms = profile.platforms or []
         if platform and not any(item.get("platform") == platform for item in platforms):
             continue
-        if language and not any(
-            language.lower() in str(value).lower()
-            for value in (profile.languages or [])
-        ):
-            continue
-        if audience_location and not any(
-            audience_location.lower() in str(item.get("audience_location", "")).lower()
-            for item in platforms
-        ):
-            continue
-        if min_followers is not None:
-            followers = [item.get("followers") for item in platforms if item.get("followers") is not None]
-            if not followers or max(followers) < min_followers:
-                continue
-        if max_followers is not None:
-            followers = [item.get("followers") for item in platforms if item.get("followers") is not None]
-            if not followers or min(followers) > max_followers:
-                continue
         rates = [rate.get("rate_paise") for item in platforms for rate in item.get("rates", [])]
         if max_rate_paise is not None and (not rates or min(rates) > max_rate_paise):
+            continue
+        verified = verified_followers.get(profile.id)
+        if min_verified_followers is not None and (
+            not verified or verified["value"] < min_verified_followers
+        ):
+            continue
+        if max_verified_followers is not None and (
+            not verified or verified["value"] > max_verified_followers
+        ):
             continue
         selected.append(profile)
     total = len(selected)
@@ -783,30 +706,99 @@ def discover_creators(
             "bio": item.bio,
             "category": item.category,
             "location": item.location,
-            "state": item.state,
-            "country": item.country,
-            "languages": item.languages or [],
-            "interests": item.interests or [],
-            "profile_image_path": item.profile_image_path,
-            "website_url": item.website_url,
-            "availability": item.availability,
-            "state": item.state,
-            "country": item.country,
-            "phone": item.phone,
-            "languages": item.languages or [],
-            "interests": item.interests or [],
-            "profile_image_path": item.profile_image_path,
-            "website_url": item.website_url,
-            "availability": item.availability,
-            "onboarding_completed": item.onboarding_completed,
             "portfolio_url": item.portfolio_url,
             "platforms": item.platforms or [],
             "audience_data": item.audience_data or {},
             "audience_source": item.audience_source,
+            "verified_followers": verified_followers.get(item.id, {}).get("value"),
+            "verified_followers_captured_at": verified_followers.get(item.id, {}).get("captured_at"),
             "is_shortlisted": item.id in shortlisted_ids,
         } for item in items],
         total=total, page=page, page_size=page_size, pages=pages,
     )
+
+
+def _shared_verified_followers(db: Session, profiles: list[CreatorProfile]) -> dict[str, dict]:
+    if not profiles:
+        return {}
+    profiles_by_user = {profile.user_id: profile for profile in profiles}
+    connections = db.query(CreatorSocialConnection).filter(
+        CreatorSocialConnection.user_id.in_(profiles_by_user),
+        CreatorSocialConnection.provider == "instagram",
+        CreatorSocialConnection.status == "connected",
+    ).all()
+    eligible = [
+        connection for connection in connections
+        if "instagram_business_manage_insights" in (connection.scopes or [])
+        and (not connection.expires_at or _as_utc(connection.expires_at) > utcnow())
+    ]
+    if not eligible:
+        return {}
+    by_connection = {connection.id: connection for connection in eligible}
+    rows = db.query(CreatorMetricSnapshot).filter(
+        CreatorMetricSnapshot.creator_profile_id.in_([profile.id for profile in profiles]),
+        CreatorMetricSnapshot.social_connection_id.in_(by_connection),
+        CreatorMetricSnapshot.metric == "instagram_followers",
+        CreatorMetricSnapshot.source == "meta_api",
+    ).order_by(CreatorMetricSnapshot.captured_at.desc()).all()
+    result = {}
+    for metric in rows:
+        connection = by_connection.get(metric.social_connection_id)
+        profile = profiles_by_user.get(connection.user_id) if connection else None
+        if profile and profile.analytics_sharing_enabled and profile.id not in result:
+            result[profile.id] = {"value": int(metric.value), "captured_at": metric.captured_at}
+    return result
+
+
+@router.get("/brand/creators/{creator_id}/analytics")
+def creator_analytics_for_brand(
+    creator_id: str,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+    brand_account_id: str | None = Query(default=None, max_length=36),
+):
+    account = _resolve_brand_account(db, user, brand_account_id)
+    _require_brand_permission(db, user.id, account.id, ("owner", "admin", "campaign_manager", "analyst"))
+    profile = db.get(CreatorProfile, creator_id)
+    if not profile or profile.status != "active" or not profile.is_discoverable:
+        raise NotFound("Creator profile not found")
+    if not profile.analytics_sharing_enabled:
+        raise Forbidden("The creator has not shared analytics with Brands")
+    metrics = _shared_verified_followers(db, [profile])
+    if not metrics:
+        return {
+            "available": False,
+            "metrics": [],
+            "note": "No active Instagram connection with the required insights permission is available.",
+        }
+    connection = db.query(CreatorSocialConnection).filter(
+        CreatorSocialConnection.user_id == profile.user_id,
+        CreatorSocialConnection.provider == "instagram",
+        CreatorSocialConnection.status == "connected",
+    ).all()
+    eligible_ids = [
+        row.id for row in connection
+        if "instagram_business_manage_insights" in (row.scopes or [])
+        and (not row.expires_at or _as_utc(row.expires_at) > utcnow())
+    ]
+    rows = db.query(CreatorMetricSnapshot).filter(
+        CreatorMetricSnapshot.creator_profile_id == profile.id,
+        CreatorMetricSnapshot.social_connection_id.in_(eligible_ids),
+        CreatorMetricSnapshot.source == "meta_api",
+    ).order_by(CreatorMetricSnapshot.captured_at.desc()).all()
+    latest = {}
+    for row in rows:
+        latest.setdefault(row.metric, {
+            "metric": row.metric,
+            "value": row.value,
+            "source": row.source,
+            "captured_at": row.captured_at,
+        })
+    return {
+        "available": bool(latest),
+        "metrics": list(latest.values()),
+        "note": "" if latest else "No authorized Meta insights have been synchronized yet.",
+    }
 
 
 @router.get("/brand/creators/shortlist")
@@ -923,11 +915,6 @@ def create_campaign(
         target_city=payload.target_city.strip(),
         target_category=payload.target_category.strip(),
         target_interests=[item.strip() for item in payload.target_interests],
-        target_state=payload.target_state.strip(),
-        target_country=payload.target_country.strip() or "India",
-        target_languages=[item.strip() for item in payload.target_languages if item.strip()],
-        target_age_groups=[item.strip() for item in payload.target_age_groups if item.strip()],
-        deliverables=[item.strip() for item in payload.deliverables if item.strip()],
         creator_required=payload.creator_required,
         budget_paise=payload.budget_paise,
         creator_budget_paise=payload.creator_budget_paise,
@@ -1003,11 +990,6 @@ def update_campaign(
     campaign.website_id = payload.website_id
     campaign.placements = list(dict.fromkeys(payload.placements))
     campaign.target_interests = [item.strip() for item in payload.target_interests]
-    campaign.target_state = payload.target_state.strip()
-    campaign.target_country = payload.target_country.strip() or "India"
-    campaign.target_languages = [item.strip() for item in payload.target_languages if item.strip()]
-    campaign.target_age_groups = [item.strip() for item in payload.target_age_groups if item.strip()]
-    campaign.deliverables = [item.strip() for item in payload.deliverables if item.strip()]
     campaign.status = "pending_review"
     campaign.review_note = ""
     campaign.reviewed_by = None
@@ -1103,25 +1085,6 @@ def pause_campaign(
         raise ValidationError("Only active campaigns can be paused")
     campaign.status = "paused"
     audit.record(db, user, "campaign.paused", "brand_campaign", campaign.id)
-    db.commit()
-    db.refresh(campaign)
-    return _campaign_data(db, campaign)
-
-
-@router.post("/brand/campaigns/{campaign_id}/cancel")
-def cancel_campaign(
-    campaign_id: str,
-    user: CurrentUser,
-    db: Session = Depends(get_db),
-    brand_account_id: str | None = Query(default=None, max_length=36),
-):
-    account = _resolve_brand_account(db, user, brand_account_id)
-    _require_brand_permission(db, user.id, account.id)
-    campaign = _owned_campaign(db, account.id, campaign_id)
-    if campaign.status in ("completed", "cancelled"):
-        raise ValidationError("This campaign can no longer be cancelled")
-    campaign.status = "cancelled"
-    audit.record(db, user, "campaign.cancelled", "brand_campaign", campaign.id)
     db.commit()
     db.refresh(campaign)
     return _campaign_data(db, campaign)

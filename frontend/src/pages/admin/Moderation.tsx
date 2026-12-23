@@ -187,7 +187,7 @@ export default function AdminModeration() {
             <tbody>
               {data.items.map((product) => (
                 <tr key={product.id}>
-                  <td>{product.name}{product.is_sponsored ? <span className="badge badge-amber" style={{ marginLeft: 8 }}>Sponsored</span> : null}<div className="small muted">{product.city}</div></td>
+                  <td>{product.name}{product.is_sponsored ? <span className="badge badge-amber" style={{ marginLeft: 8 }}>Featured</span> : null}<div className="small muted">{product.city}</div></td>
                   <td>{product.business_name}</td>
                   <td>{formatINR(product.price_paise)}</td>
                   <td>{product.open_reports > 0 ? <span className="badge badge-red">{product.open_reports}</span> : '0'}</td>
@@ -196,7 +196,7 @@ export default function AdminModeration() {
                     <div className="row">
                       <button className="btn btn-primary btn-sm" disabled={busy === product.id} onClick={() => void moderate(product, 'approve')}>Approve</button>
                       <button className="btn btn-ghost btn-sm" disabled={busy === product.id} onClick={() => void moderate(product, 'reject')}>Remove</button>
-                      <button className="btn btn-ghost btn-sm" disabled={busy === product.id} onClick={() => void sponsor(product)}>{product.is_sponsored ? 'Unsponsor' : 'Sponsor'}</button>
+                      <button className="btn btn-ghost btn-sm" disabled={busy === product.id} onClick={() => void sponsor(product)}>{product.is_sponsored ? 'Remove feature' : 'Feature'}</button>
                     </div>
                   </td>
                 </tr>

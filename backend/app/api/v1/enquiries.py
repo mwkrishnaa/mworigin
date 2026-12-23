@@ -38,7 +38,7 @@ from app.schemas.models import (
     ProductOut,
     SellerCard,
 )
-from app.services import audit, trust, webhooks
+from app.services import advertising, audit, trust, webhooks
 from app.services.enquiry_lifecycle import record_event
 from app.services.notifications import notify
 from app.services.serializers import enquiry_out, hydrate_product
@@ -206,6 +206,15 @@ def create_enquiries(
                     line_total_paise=line["line_total"],
                 )
             )
+        advertising.record_ad_conversion(
+            db,
+            click_event_id=payload.ad_click_id,
+            conversion_type="enquiry",
+            seller_id=seller_id,
+            product_ids={line["product"].id for line in lines},
+            enquiry_id=enquiry.id,
+            evidence_status="platform_recorded",
+        )
         created.append(enquiry)
         trust.recompute_seller_stats(db, seller)
         enquiry.status = "delivered_to_seller"

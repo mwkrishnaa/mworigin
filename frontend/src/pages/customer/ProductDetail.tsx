@@ -6,6 +6,7 @@ import { api } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
 import { useBasket } from '../../lib/basket'
 import { formatINR } from '../../lib/format'
+import { clearAdClick, currentAdClickId } from '../../lib/ads'
 import { sellerTypeLabel } from '../../lib/sellerTypes'
 import type { ExternalCheckout, Product } from '../../lib/types'
 import { useApi } from '../../lib/useApi'
@@ -76,7 +77,9 @@ export default function ProductDetail() {
         quantity: Math.max(quantity, moq),
         variant_id: variant?.id ?? null,
         return_url: `${window.location.origin}/external-orders`,
+        ad_click_id: currentAdClickId(),
       })
+      clearAdClick()
       if (result.checkout_mode === 'minuteway') {
         navigate(result.redirect_url)
         return
@@ -217,7 +220,7 @@ export default function ProductDetail() {
             <div className="row mb-2">
               <StatusBadge status={product.product_type} />
               <StatusBadge status={product.stock_status} />
-              {product.is_sponsored ? <span className="badge badge-amber">Sponsored</span> : null}
+              {product.is_sponsored ? <span className="badge badge-amber">Featured</span> : null}
               {product.sku ? <span className="badge">SKU {product.sku}</span> : null}
               {product.trust_id ? <Link className="badge badge-teal" to={`/trust/product/${product.trust_id}`}>Verify product identity</Link> : null}
               <span className="small muted">{product.view_count} views</span>

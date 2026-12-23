@@ -272,6 +272,33 @@ def webhook_deliveries(
     ]
 
 
+@router.post("/webhooks/{webhook_id}/deliveries/{delivery_id}/retry")
+def retry_webhook_delivery(
+    webhook_id: str,
+    delivery_id: str,
+    seller: CurrentSeller,
+    user: CurrentUser,
+    db: Session = Depends(get_db),
+):
+    endpoint = db.get(WebhookEndpoint, webhook_id)
+    if not endpoint or endpoint.seller_id != seller.id:
+        raise NotFound("Webhook not found")
+    delivery = db.get(WebhookDelivery, delivery_id)
+    if not delivery or delivery.endpoint_id != webhook_id:
+        raise NotFound("Webhook delivery not found")
+    if not endpoint.is_active:
+        raise ValidationError("Enable the webhook endpoint before retrying")
+    delivery.status = "pending"
+    delivery.last_error = ""
+    db.commit()
+    from app.services.queue import enqueue
+
+    enqueue("deliver_webhook", {"delivery_id": delivery.id})
+    audit.record(db, user, "webhook.delivery_retried", "webhook_delivery", delivery.id)
+    db.commit()
+    return MessageOut(message="Webhook delivery queued for retry")
+
+
 @router.get("/whatsapp-connection")
 def whatsapp_connection(seller: CurrentSeller, db: Session = Depends(get_db)):
     row = db.query(WhatsAppConnection).filter(WhatsAppConnection.seller_id == seller.id).first()

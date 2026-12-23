@@ -263,17 +263,28 @@ export function AdvertisingPage() {
       lead="Reach relevant business audiences with transparent campaigns and useful product information."
     >
       <section className="content-card">
-        <h2>Brand campaigns and collaborations</h2>
+        <h2>MinuteWay Sponsored Marketplace</h2>
         <p>
-          Eligible brands can use the Brand Platform to organize campaigns, promote products and invite
-          creators. Seller-linked campaigns can reference the seller's existing business and product records
-          when the right access is granted. Do not create a second product listing for campaign use.
+          Verified sellers and seller-linked brands can request clearly labelled placements for existing
+          products or business profiles. Campaigns and creatives are reviewed, and delivery is subject to
+          placement availability and reconciled campaign funding. MinuteWay does not collect online ad
+          payments in this release.
         </p>
         <p>
-          Campaign availability, review, creator terms and sponsored placement depend on account access
-          and the functionality available in the platform. Any paid placement must be clearly identified.
+          A sponsored placement does not change organic search ranking. Campaign performance distinguishes
+          impressions, viewable impressions, clicks, enquiries, supplier referrals and verified orders.
+          A click or referral is not a confirmed sale.
         </p>
-        <Link className="btn btn-primary" to="/brand/login">Open Brand Platform</Link>
+        <Link className="btn btn-primary" to="/sell">Open Seller workspace</Link>
+        <Link className="btn btn-ghost" to="/brand/login">Open Brand Platform</Link>
+      </section>
+      <section className="content-card">
+        <h2>Creator collaborations</h2>
+        <p>
+          Brand creator campaigns, creator compensation, affiliate commissions and MinuteWay ad spend are
+          distinct records. A collaboration or creator promotion is not automatically a paid Marketplace
+          ad placement.
+        </p>
       </section>
       <section className="content-card">
         <h2>Publisher advertisements</h2>

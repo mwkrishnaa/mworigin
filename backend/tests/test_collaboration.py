@@ -1,5 +1,12 @@
 from tests.conftest import auth_headers, create_product, make_admin, register
-from app.models import CreatorPost, Notification, Seller
+from app.models import (
+    CreatorMetricSnapshot,
+    CreatorPost,
+    CreatorProfile,
+    CreatorSocialConnection,
+    Notification,
+    Seller,
+)
 
 
 def _creator_profile(client, headers, name="Creator One"):
@@ -20,6 +27,72 @@ def _creator_profile(client, headers, name="Creator One"):
             }],
         },
     )
+
+
+def test_brand_creator_analytics_and_verified_follower_filter_require_consent_and_scope(client, db):
+    brand = register(client, role="seller", business_name="Consent Brand", seller_type="manufacturer")
+    creator = register(client, name="Shared Analytics Creator")
+    brand_headers = auth_headers(brand["id"], "seller")
+    creator_headers = auth_headers(creator["id"])
+    profile_response = _creator_profile(client, creator_headers, name="Shared Analytics Creator")
+    assert profile_response.status_code == 200
+    profile = db.query(CreatorProfile).filter(CreatorProfile.user_id == creator["id"]).one()
+    connection = CreatorSocialConnection(
+        id="brand-shared-analytics-connection",
+        user_id=creator["id"],
+        provider="instagram",
+        external_user_id="ig-brand-shared",
+        username="shared_creator",
+        scopes=["instagram_business_basic", "instagram_business_manage_insights"],
+        token_ciphertext="encrypted-only",
+        status="connected",
+    )
+    db.add(connection)
+    db.flush()
+    db.add(CreatorMetricSnapshot(
+        id="brand-shared-analytics-snapshot",
+        creator_profile_id=profile.id,
+        social_connection_id=connection.id,
+        metric="instagram_followers",
+        value=5200,
+        source="meta_api",
+    ))
+    db.commit()
+    analytics_url = f"/api/v1/brand/creators/{profile.id}/analytics"
+
+    assert client.get(analytics_url, headers=brand_headers).status_code == 403
+    not_shared = client.get(
+        "/api/v1/brand/creators?min_verified_followers=5000",
+        headers=brand_headers,
+    )
+    assert not_shared.status_code == 200
+    assert not_shared.json()["total"] == 0
+
+    consent = client.put(
+        "/api/v1/creator/analytics-sharing",
+        headers=creator_headers,
+        json={"enabled": True},
+    )
+    assert consent.status_code == 200
+    shared = client.get(analytics_url, headers=brand_headers)
+    assert shared.status_code == 200
+    assert shared.json()["metrics"][0]["value"] == 5200
+    filtered = client.get(
+        "/api/v1/brand/creators?min_verified_followers=5000",
+        headers=brand_headers,
+    )
+    assert filtered.status_code == 200
+    assert filtered.json()["items"][0]["verified_followers"] == 5200
+
+    connection.scopes = ["instagram_business_basic"]
+    db.commit()
+    no_permission = client.get(analytics_url, headers=brand_headers)
+    assert no_permission.status_code == 200
+    assert no_permission.json()["available"] is False
+    assert client.get(
+        "/api/v1/brand/creators?min_verified_followers=5000",
+        headers=brand_headers,
+    ).json()["total"] == 0
 
 
 def test_collaboration_campaign_review_and_promotion_flow(client, db):

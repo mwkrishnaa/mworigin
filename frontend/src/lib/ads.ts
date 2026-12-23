@@ -12,6 +12,20 @@ export interface ResolvedAdSlot {
   slotId: string
 }
 
+const adClickStorageKey = 'mw:ad-click-id'
+
+export function rememberAdClick(eventId: string) {
+  sessionStorage.setItem(adClickStorageKey, eventId)
+}
+
+export function currentAdClickId(): string {
+  return sessionStorage.getItem(adClickStorageKey) ?? ''
+}
+
+export function clearAdClick() {
+  sessionStorage.removeItem(adClickStorageKey)
+}
+
 const editorialPaths = new Set([
   '/resources/compare-supplier-quotes',
   '/resources/catalogue-checklist',

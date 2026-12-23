@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../lib/auth'
 import { ProductCard } from '../../components/ProductCard'
 import { SellerCardView } from '../../components/SellerCard'
+import SponsoredAdSlot from '../../components/SponsoredAdSlot'
 import { CategoryIcon, Icon } from '../../components/icons'
 import { ErrorNote, PageLoader } from '../../components/ui'
 import { useApi } from '../../lib/useApi'
@@ -90,6 +91,10 @@ export default function Home() {
             ))}
           </div>
         </div>
+      </section>
+
+      <section className="container">
+        <SponsoredAdSlot placement="marketplace_home" />
       </section>
 
       <section className="section resources-home">

@@ -88,7 +88,7 @@ export default function SellerProfile() {
         </div>
         {message ? <div className="alert alert-info mt-2">{message}</div> : null}
         <p className="mt-2" style={{ maxWidth: 760 }}>{seller.description || 'This business has not added a description yet.'}</p>
-        {seller.is_sponsored ? <div className="badge badge-amber mt-2">Sponsored business profile</div> : null}
+        {seller.is_sponsored ? <div className="badge badge-amber mt-2">Featured business profile</div> : null}
         <div className="grid-4 mt-2">
           <div><div className="small muted">Products</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{data.stats.product_count}</div></div>
           <div><div className="small muted">Catalogues</div><div style={{ fontWeight: 800, fontSize: '1.3rem' }}>{data.stats.catalogue_count}</div></div>
