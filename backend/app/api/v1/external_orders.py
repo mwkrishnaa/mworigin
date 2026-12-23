@@ -15,6 +15,7 @@ from app.schemas.models import (
     ExternalOrderEventIn,
     ExternalOrderEventOut,
 )
+from app.services import advertising
 from app.services.external_orders import create_referral, record_event, tracking_payload
 
 router = APIRouter(tags=["external checkout"])
@@ -76,6 +77,16 @@ def product_external_checkout(
         variant_id=payload.variant_id,
         return_url=payload.return_url,
     )
+    advertising.record_ad_conversion(
+        db,
+        click_event_id=payload.ad_click_id,
+        conversion_type="referral",
+        seller_id=seller.id,
+        product_ids={product.id} if product else set(),
+        referral_id=referral.id,
+        evidence_status="unverified",
+    )
+    db.commit()
     return _referral_out(referral, seller)
 
 
@@ -109,6 +120,16 @@ def site_external_checkout(
         variant_id=payload.variant_id,
         return_url=payload.return_url,
     )
+    advertising.record_ad_conversion(
+        db,
+        click_event_id=payload.ad_click_id,
+        conversion_type="referral",
+        seller_id=seller.id,
+        product_ids={product.id} if product else set(),
+        referral_id=referral.id,
+        evidence_status="unverified",
+    )
+    db.commit()
     return _referral_out(referral, seller)
 
 

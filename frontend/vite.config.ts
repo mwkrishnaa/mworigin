@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+declare const process: { env: Record<string, string | undefined> }
+const apiProxyTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:8000'
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -10,8 +13,8 @@ export default defineConfig({
       '.adcproxy.io',
     ],
     proxy: {
-      '/api': { target: 'http://localhost:8000', changeOrigin: true },
-      '/uploads': { target: 'http://localhost:8000', changeOrigin: true },
+      '/api': { target: apiProxyTarget, changeOrigin: true },
+      '/uploads': { target: apiProxyTarget, changeOrigin: true },
     },
   },
 })

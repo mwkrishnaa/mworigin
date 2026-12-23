@@ -1,4 +1,5 @@
 export type Role = 'customer' | 'seller' | 'developer' | 'admin'
+export type AccountType = 'customer' | 'brand' | 'creator'
 
 export interface User {
   id: string
@@ -6,6 +7,7 @@ export interface User {
   name: string
   phone: string
   role: Role
+  account_type: AccountType
   is_active: boolean
   created_at: string
 }
@@ -33,6 +35,7 @@ export interface CreatorSocialPost {
 export interface PublicCreatorProfile {
   id: string
   display_name: string
+  username: string
   bio: string
   category: string
   location: string
@@ -231,21 +234,54 @@ export interface BrandAccount {
   name: string
   slug: string
   business_type: string
+  category?: string
   description: string
   website_url: string
   city: string
+  state?: string
+  country?: string
+  phone?: string
   seller_id: string | null
   verification_status: string
   verification_note: string
   membership_role: string
 }
 
+export interface BrandMembership {
+  id: string
+  user_id: string
+  name: string
+  email: string
+  role: string
+  status: string
+  created_at: string
+}
+
+export interface BrandMembershipInvitation {
+  id: string
+  brand_account_id: string
+  brand_name: string
+  role: string
+  status: string
+  created_at: string
+}
+
 export interface CreatorProfile {
   id: string
   display_name: string
+  username: string
   bio: string
   category: string
   location: string
+  state?: string
+  country?: string
+  phone?: string
+  languages?: string[]
+  interests?: string[]
+  website_url?: string
+  availability?: string
+  verified_followers?: number
+  verified_followers_captured_at?: string
   portfolio_url: string
   platforms: {
     platform: string
@@ -257,6 +293,7 @@ export interface CreatorProfile {
   audience_data: Record<string, { followers?: number; source: string }>
   audience_source: string
   is_discoverable: boolean
+  is_shortlisted?: boolean
 }
 
 export interface CollaborationRecord {
@@ -300,6 +337,88 @@ export interface SponsoredCampaign {
   business_slug: string
   product_id: string | null
   product_name: string
+}
+
+export interface AdCreativeRecord {
+  id: string
+  format: 'product' | 'seller'
+  headline: string
+  body: string
+  cta_label: string
+  status: string
+  review_note: string
+}
+
+export interface AdCampaignRecord {
+  id: string
+  seller_id: string | null
+  brand_account_id: string | null
+  advertiser_name: string
+  product_id: string | null
+  product_name: string
+  title: string
+  objective: string
+  placements: string[]
+  target_city: string
+  target_category: string
+  billing_model: 'cpc' | 'cpm'
+  bid_paise: number
+  daily_budget_paise: number
+  budget_paise: number
+  funded_paise: number
+  spent_paise: number
+  starts_at: string | null
+  ends_at: string | null
+  status: string
+  review_note: string
+  reviewed_at: string | null
+  created_at: string
+  creatives: AdCreativeRecord[]
+}
+
+export interface PublicSponsoredAd {
+  campaign_id: string
+  creative_id: string
+  placement: string
+  label: 'Sponsored'
+  format: 'product' | 'seller'
+  headline: string
+  body: string
+  cta_label: string
+  business_name: string
+  business_slug: string
+  product_id: string | null
+  product_name: string
+  destination_path: string
+  event_token: string
+}
+
+export interface AdPlacementRecord {
+  key: string
+  label: string
+  enabled?: boolean
+  max_ads: number
+  organic_gap: number
+  allowed_formats?: string[]
+}
+
+export interface AdAnalyticsRecord {
+  impressions: number
+  viewable_impressions: number
+  clicks: number
+  enquiries: number
+  referrals: number
+  orders: number
+  verified_orders: number
+  supplier_reported_orders: number
+  platform_recorded_orders: number
+  unverified_orders: number
+  ctr_percent: number
+  spend_paise: number
+  cpc_paise: number | null
+  cpm_paise: number | null
+  roas: number | null
+  roas_status: string
 }
 
 export interface CreatorPromotion {

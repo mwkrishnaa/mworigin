@@ -114,11 +114,13 @@ alembic current
 ```
 
 The repository includes the initial schema plus seller website, commerce, requirements, app/trust,
-external-order, campaign/collaboration and creator-social migrations. The current documented
-isolated development revision is `collab002` (head). It was applied to an isolated local database;
-that database file and its acceptance accounts/test data were deliberately excluded from transfer.
-Do not assume any production database has these migrations. Back up the target DB, inspect migration
-heads and schema state, and get explicit authorization before running production migrations.
+external-order, campaign/collaboration, creator-social and Brand/Creator workspace migrations. The
+current repository head is `brandcreator005`. The complete migration chain was applied to a
+disposable SQLite database
+during the Brand/Creator workspace continuation; this does not verify or migrate any production
+database. Do not assume any production database has these migrations. Back up the target DB,
+inspect migration heads and schema state, and get explicit authorization before running production
+migrations.
 
 The backend Docker entrypoint runs `alembic upgrade head` at service startup. Review this behavior
 and your rollout/backup policy before enabling automatic migration in production.
@@ -240,6 +242,24 @@ The integration plan and acceptance accounts/test media lived in a prior Copilot
 isolated development database. The source/database artifacts are not part of this transfer, and
 only requirements/results preserved in checked-in documentation are available here. Do not infer
 that undocumented conversation-only work was completed.
+
+## Brand/Creator workspace continuation (2026-12-21)
+
+The current branch adds persisted `account_type` values and Creator usernames, separate Brand and
+Creator registration/login endpoints, account-aware redirects/navigation, single-use hashed
+password-reset tokens (SMTP required), Brand-owned Creator shortlists, Creator search filters,
+campaign editing/activity counts, persisted workspace notifications, and an explicit collaboration
+completion transition once the latest deliverables are approved. Brand/Creator API ownership and
+workspace checks were extended, and Brand/Creator accounts are denied customer-only buyer actions.
+See `docs/MINUTEWAY_IMPLEMENTATION_PROGRESS.md` for current verification and the remaining work.
+
+Added Alembic revisions are `brandcreator003` through `brandcreator005`. Registration, workspace
+authorization, password recovery, buyer isolation, search filters, shortlists, notification
+persistence, campaign editing/activity and completion have focused backend coverage. These changes
+do not complete all requested Brand/Creator workspace pages or the remaining roadmap: team
+membership/invitations, richer analytics, fuller Creator account/reporting/settings, end-to-end
+browser acceptance and real Meta integration are still open. No Instagram metrics or real Meta
+connection are claimed.
 
 ## Next steps for the incoming agent
 

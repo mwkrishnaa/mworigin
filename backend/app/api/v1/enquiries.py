@@ -38,7 +38,7 @@ from app.schemas.models import (
     ProductOut,
     SellerCard,
 )
-from app.services import audit, trust, webhooks
+from app.services import advertising, audit, trust, webhooks
 from app.services.enquiry_lifecycle import record_event
 from app.services.notifications import notify
 from app.services.serializers import enquiry_out, hydrate_product
@@ -50,7 +50,7 @@ ALPHABET = string.ascii_uppercase + string.digits
 
 
 def _require_customer(user: User) -> None:
-    if user.role != "customer":
+    if user.role != "customer" or user.account_type != "customer":
         raise Forbidden("Only customer accounts can send enquiries. Sign in with a buyer account.")
 
 
@@ -206,6 +206,15 @@ def create_enquiries(
                     line_total_paise=line["line_total"],
                 )
             )
+        advertising.record_ad_conversion(
+            db,
+            click_event_id=payload.ad_click_id,
+            conversion_type="enquiry",
+            seller_id=seller_id,
+            product_ids={line["product"].id for line in lines},
+            enquiry_id=enquiry.id,
+            evidence_status="platform_recorded",
+        )
         created.append(enquiry)
         trust.recompute_seller_stats(db, seller)
         enquiry.status = "delivered_to_seller"
@@ -303,7 +312,7 @@ def _owned_enquiry(db: Session, user: User, enquiry_id: str) -> Enquiry:
     enquiry = db.get(Enquiry, enquiry_id)
     if not enquiry:
         raise NotFound("Enquiry not found")
-    if user.role not in ("customer", "admin"):
+    if user.role not in ("customer", "admin") or (user.role == "customer" and user.account_type != "customer"):
         raise Forbidden("Only customer accounts can view buyer enquiries.")
     if enquiry.customer_id != user.id and user.role != "admin":
         raise Forbidden("You do not have access to this enquiry")

@@ -1,7 +1,7 @@
 import base64
 import hashlib
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 import boto3
@@ -12,10 +12,11 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.errors import ValidationError
 from app.core.utils import utcnow
-from app.models import CreatorOAuthState, CreatorSocialConnection
+from app.models import CreatorMetricSnapshot, CreatorOAuthState, CreatorProfile, CreatorSocialConnection
 
 PROVIDER = "instagram"
 REQUIRED_SCOPES = {"instagram_business_basic"}
+INSIGHTS_SCOPE = "instagram_business_manage_insights"
 
 
 def _utc(value):
@@ -234,3 +235,72 @@ def refresh_connection(db: Session, connection: CreatorSocialConnection) -> None
     connection.status = "connected"
     connection.last_error_code = ""
     db.commit()
+
+
+def sync_creator_insights(
+    db: Session,
+    connection: CreatorSocialConnection,
+    profile: CreatorProfile,
+) -> tuple[int, datetime]:
+    if INSIGHTS_SCOPE not in (connection.scopes or []):
+        raise SocialProviderError("insights_permission_not_granted")
+    if connection.status != "connected" or not connection.token_ciphertext:
+        raise SocialProviderError("connection_not_active")
+    if not configured():
+        raise SocialProviderError("provider_not_configured")
+    if connection.expires_at and _utc(connection.expires_at) <= utcnow():
+        raise SocialProviderError("reconnect_required")
+
+    token = decrypt_token(connection.token_ciphertext, connection.user_id)
+    graph_base = f"https://graph.instagram.com/{settings.meta_graph_version.strip()}"
+    try:
+        with httpx.Client(timeout=15.0, follow_redirects=False) as client:
+            profile_response = client.get(
+                f"{graph_base}/me",
+                params={"fields": "user_id,username,followers_count,media_count"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            account = _json_response(profile_response)
+            insights_response = client.get(
+                f"{graph_base}/me/insights",
+                params={"metric": "reach,profile_views", "period": "day"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            insights = _json_response(insights_response)
+    except httpx.HTTPError as exc:
+        raise SocialProviderError("provider_request_failed") from exc
+
+    values: dict[str, int | float] = {}
+    for api_name, metric_name in (
+        ("followers_count", "instagram_followers"),
+        ("media_count", "instagram_media_count"),
+    ):
+        value = account.get(api_name)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            values[metric_name] = value
+    metric_names = {"reach": "instagram_reach", "profile_views": "instagram_profile_views"}
+    for item in insights.get("data", []):
+        if not isinstance(item, dict):
+            continue
+        metric_name = metric_names.get(item.get("name"))
+        points = item.get("values")
+        if not metric_name or not isinstance(points, list) or not points:
+            continue
+        value = points[-1].get("value") if isinstance(points[-1], dict) else None
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            values[metric_name] = value
+
+    captured_at = utcnow()
+    db.add_all([
+        CreatorMetricSnapshot(
+            creator_profile_id=profile.id,
+            social_connection_id=connection.id,
+            metric=metric,
+            value=float(value),
+            source="meta_api",
+            captured_at=captured_at,
+        )
+        for metric, value in values.items()
+    ])
+    db.commit()
+    return len(values), captured_at

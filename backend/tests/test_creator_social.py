@@ -1,9 +1,18 @@
-from datetime import timedelta
+from datetime import timedelta, timezone
+
+import httpx
 
 from tests.conftest import auth_headers, make_admin, register
 from app.core.config import settings
 from app.core.utils import utcnow
-from app.models import CreatorComment, CreatorPost, CreatorProfile, CreatorSocialConnection
+from app.models import (
+    CreatorComment,
+    CreatorMetricSnapshot,
+    CreatorPost,
+    CreatorProfile,
+    CreatorSocialConnection,
+)
+from app.services import creator_social_oauth
 from app.services.creator_social_oauth import consume_state, start_authorization
 
 
@@ -357,3 +366,105 @@ def test_social_accounts_report_expiry_and_oauth_disabled_without_configuration(
     monkeypatch.setattr(settings, "meta_token_kms_key_id", "")
     unavailable = client.post("/api/v1/creator/social/instagram/start", headers=headers)
     assert unavailable.status_code == 503
+
+
+def test_creator_analytics_sharing_is_explicit_and_insights_scope_is_required(client, db):
+    user, headers, profile_data = _creator(client, name="Consent Creator")
+    profile = db.query(CreatorProfile).filter(CreatorProfile.user_id == user["id"]).one()
+    connection = CreatorSocialConnection(
+        id="consent-connection",
+        user_id=user["id"],
+        provider="instagram",
+        external_user_id="consent-account",
+        username="consent_creator",
+        scopes=["instagram_business_basic"],
+        token_ciphertext="encrypted-token",
+        status="connected",
+    )
+    db.add(connection)
+    db.commit()
+
+    before = client.get("/api/v1/creator/analytics", headers=headers)
+    assert before.status_code == 200
+    assert before.json()["sharing_enabled"] is False
+    consent = client.put(
+        "/api/v1/creator/analytics-sharing",
+        headers=headers,
+        json={"enabled": True},
+    )
+    assert consent.status_code == 200
+    assert consent.json()["sharing_enabled"] is True
+    denied = client.post(
+        f"/api/v1/creator/social/accounts/{connection.id}/sync",
+        headers=headers,
+    )
+    assert denied.status_code == 403
+    assert db.get(CreatorSocialConnection, connection.id).last_sync_status == "never"
+    assert profile_data["id"] == profile.id
+
+
+def test_meta_insights_sync_persists_only_returned_numeric_metrics(client, db, monkeypatch):
+    user, _headers, profile_data = _creator(client, name="Sync Creator")
+    profile = db.query(CreatorProfile).filter(CreatorProfile.user_id == user["id"]).one()
+    connection = CreatorSocialConnection(
+        id="sync-social-connection",
+        user_id=profile.user_id,
+        provider="instagram",
+        external_user_id="sync-ig-account",
+        username="sync_creator",
+        scopes=["instagram_business_basic", "instagram_business_manage_insights"],
+        token_ciphertext="encrypted-token",
+        status="connected",
+    )
+    db.add(connection)
+    db.commit()
+
+    for key, value in {
+        "meta_app_id": "test-app",
+        "meta_app_secret": "test-secret",
+        "meta_redirect_uri": "https://example.test/callback",
+        "meta_graph_version": "v99.0",
+        "meta_token_kms_key_id": "test-kms-key",
+    }.items():
+        monkeypatch.setattr(settings, key, value)
+    monkeypatch.setattr(creator_social_oauth, "decrypt_token", lambda _ciphertext, _user_id: "test-token")
+
+    original_client = httpx.Client
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer test-token"
+        if request.url.path.endswith("/me/insights"):
+            return httpx.Response(200, json={"data": [
+                {"name": "reach", "values": [{"value": 812}]},
+                {"name": "profile_views", "values": [{"value": 93}]},
+                {"name": "unrequested_metric", "values": [{"value": 999}]},
+            ]})
+        return httpx.Response(200, json={
+            "user_id": "sync-ig-account",
+            "username": "sync_creator",
+            "followers_count": 2200,
+            "media_count": 120,
+        })
+
+    transport = httpx.MockTransport(handle)
+    monkeypatch.setattr(
+        creator_social_oauth.httpx,
+        "Client",
+        lambda *args, **kwargs: original_client(transport=transport, *args, **kwargs),
+    )
+    updated, captured_at = creator_social_oauth.sync_creator_insights(db, connection, profile)
+    rows = db.query(CreatorMetricSnapshot).filter(
+        CreatorMetricSnapshot.creator_profile_id == profile.id,
+    ).all()
+    assert updated == 4
+    assert {row.metric: row.value for row in rows} == {
+        "instagram_followers": 2200,
+        "instagram_media_count": 120,
+        "instagram_reach": 812,
+        "instagram_profile_views": 93,
+    }
+    assert all(
+        row.source == "meta_api"
+        and row.captured_at.replace(tzinfo=timezone.utc) == captured_at
+        for row in rows
+    )

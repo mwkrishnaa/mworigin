@@ -7,7 +7,11 @@ from starlette.requests import Request
 from app.core.config import settings
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
-EXEMPT_PATHS = {"/api/v1/auth/login", "/api/v1/auth/register"}
+EXEMPT_PATHS = {
+    "/api/v1/auth/login",
+    "/api/v1/auth/register",
+    "/api/v1/public/webhooks/instagram",
+}
 
 
 class CSRFMiddleware(BaseHTTPMiddleware):

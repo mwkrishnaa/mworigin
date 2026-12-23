@@ -31,8 +31,9 @@ class Settings(BaseSettings):
     meta_app_secret: str = ""
     meta_redirect_uri: str = ""
     meta_graph_version: str = ""
-    meta_oauth_scopes: str = "instagram_business_basic"
+    meta_oauth_scopes: str = "instagram_business_basic,instagram_business_manage_insights,instagram_business_manage_messages"
     meta_token_kms_key_id: str = ""
+    meta_webhook_verify_token: str = ""
 
     s3_bucket: str = ""
     s3_endpoint: str = ""

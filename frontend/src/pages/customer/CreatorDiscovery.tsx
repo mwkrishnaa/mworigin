@@ -24,7 +24,7 @@ export default function CreatorDiscovery() {
         <Link className="btn btn-primary" to="/creator/login">Creator Platform</Link>
       </div>
       <form className="card row mb-2" onSubmit={submit}>
-        <label className="field grow">Name or niche<input value={filters.q} onChange={(event) => setFilters({ ...filters, q: event.target.value })} /></label>
+        <label className="field grow">Name or username<input value={filters.q} onChange={(event) => setFilters({ ...filters, q: event.target.value })} /></label>
         <label className="field grow">Category<input value={filters.category} onChange={(event) => setFilters({ ...filters, category: event.target.value })} /></label>
         <label className="field grow">Location<input value={filters.location} onChange={(event) => setFilters({ ...filters, location: event.target.value })} /></label>
         <label className="field">Platform
@@ -44,6 +44,7 @@ export default function CreatorDiscovery() {
             {profiles.data.map((profile) => (
               <article className="card" key={profile.id}>
                 <h3><Link to={`/creators/${profile.id}`}>{profile.display_name}</Link></h3>
+                <div className="small muted">@{profile.username}</div>
                 <div className="small muted">{profile.category}{profile.location ? ` · ${profile.location}` : ''}</div>
                 <p>{profile.bio || 'Creator profile'}</p>
                 {profile.portfolio_url ? <a href={profile.portfolio_url} target="_blank" rel="noreferrer">Portfolio</a> : null}

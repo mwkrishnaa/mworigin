@@ -21,7 +21,7 @@ export default function SiteLogin() {
   useEffect(() => {
     if (!user) return
     if (user.role === 'seller' && slug && !busy) navigate(`/site/${slug}/admin`, { replace: true })
-    else if (user.role === 'customer') navigate(next, { replace: true })
+    else if (user.role === 'customer' && user.account_type === 'customer') navigate(next, { replace: true })
   }, [busy, navigate, next, slug, user])
 
   function update(field: keyof typeof form, value: string) {
@@ -35,7 +35,7 @@ export default function SiteLogin() {
     try {
       if (mode === 'login') {
         const account = await login(form.email, form.password)
-        if (account.role !== 'customer') {
+        if (account.role !== 'customer' || account.account_type !== 'customer') {
           await logout()
           setFormError('This is the customer sign-in. Use Website admin from your seller dashboard.')
           return

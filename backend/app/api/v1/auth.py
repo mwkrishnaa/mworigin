@@ -1,9 +1,16 @@
+import hashlib
+import secrets
+import smtplib
+from datetime import timedelta, timezone
+from email.message import EmailMessage
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import get_db
-from app.core.errors import Conflict, Unauthorized, ValidationError
+from app.core.errors import AppError, Conflict, Unauthorized, ValidationError
 from app.core.security import (
     create_access_token,
     hash_password,
@@ -11,11 +18,15 @@ from app.core.security import (
     verify_password,
 )
 from app.core.utils import new_id, slugify, unique_slug
-from app.models import Seller, User
+from app.models import BrandAccount, BrandMembership, CreatorProfile, PasswordResetToken, Seller, User
 from app.schemas.models import (
     AuthOut,
+    BrandRegisterIn,
     ChangePasswordIn,
+    CreatorRegisterIn,
     LoginIn,
+    PasswordResetConfirmIn,
+    PasswordResetRequestIn,
     RegisterIn,
     UpdateMeIn,
     UserOut,
@@ -93,6 +104,111 @@ def register(payload: RegisterIn, request: Request, response: Response, db: Sess
     return AuthOut(user=UserOut.model_validate(user), csrf_token=csrf)
 
 
+@router.post("/brand/register", response_model=AuthOut, status_code=201)
+def register_brand(
+    payload: BrandRegisterIn,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    from app.core.rate_limit import limit_auth
+
+    limit_auth(request)
+    email = payload.email.lower().strip()
+    if db.query(User).filter(User.email == email).first():
+        raise Conflict("An account with this email already exists")
+
+    user = User(
+        id=new_id(),
+        email=email,
+        password_hash=hash_password(payload.password),
+        name=payload.name.strip(),
+        phone=payload.phone.strip(),
+        role="customer",
+        account_type="brand",
+    )
+    brand = BrandAccount(
+        id=new_id(),
+        owner_user_id=user.id,
+        name=payload.company_name.strip(),
+        slug=unique_slug(db, BrandAccount, slugify(payload.company_name)),
+        business_type=payload.business_type,
+        description=payload.description.strip(),
+        website_url=payload.website_url,
+        city=payload.city.strip(),
+        registration_reference=payload.registration_reference.strip(),
+        verification_status="pending",
+        status="active",
+    )
+    db.add(user)
+    db.flush()
+    db.add(brand)
+    db.flush()
+    db.add(BrandMembership(
+        id=new_id(), brand_account_id=brand.id, user_id=user.id, role="owner", status="active"
+    ))
+    audit.record(db, user, "auth.register", "user", user.id, {"account_type": "brand"})
+    audit.record(db, user, "brand.account_created", "brand_account", brand.id)
+    db.commit()
+    db.refresh(user)
+    csrf = _set_auth(response, user)
+    return AuthOut(user=UserOut.model_validate(user), csrf_token=csrf)
+
+
+@router.post("/creator/register", response_model=AuthOut, status_code=201)
+def register_creator(
+    payload: CreatorRegisterIn,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    from app.core.rate_limit import limit_auth
+
+    limit_auth(request)
+    email = payload.email.lower().strip()
+    if db.query(User).filter(User.email == email).first():
+        raise Conflict("An account with this email already exists")
+    username = payload.username.strip().lower()
+    if db.query(CreatorProfile).filter(CreatorProfile.username == username).first():
+        raise Conflict("This creator username is already taken")
+
+    user = User(
+        id=new_id(),
+        email=email,
+        password_hash=hash_password(payload.password),
+        name=payload.name.strip(),
+        role="customer",
+        account_type="creator",
+    )
+    platforms = [item.model_dump() for item in payload.platforms]
+    profile = CreatorProfile(
+        id=new_id(),
+        user_id=user.id,
+        display_name=payload.name.strip(),
+        username=username,
+        bio=payload.bio.strip(),
+        category=payload.category.strip(),
+        location=payload.location.strip(),
+        portfolio_url=payload.portfolio_url,
+        platforms=platforms,
+        audience_data={
+            item["platform"]: {"followers": item["followers"], "source": "self_reported"}
+            for item in platforms if item.get("followers") is not None
+        },
+        audience_source="self_reported",
+        status="active",
+    )
+    db.add(user)
+    db.flush()
+    db.add(profile)
+    audit.record(db, user, "auth.register", "user", user.id, {"account_type": "creator"})
+    audit.record(db, user, "creator.profile_created", "creator_profile", profile.id)
+    db.commit()
+    db.refresh(user)
+    csrf = _set_auth(response, user)
+    return AuthOut(user=UserOut.model_validate(user), csrf_token=csrf)
+
+
 @router.post("/login", response_model=AuthOut)
 def login(payload: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     from app.core.rate_limit import limit_auth
@@ -108,6 +224,131 @@ def login(payload: LoginIn, request: Request, response: Response, db: Session = 
     db.commit()
     csrf = _set_auth(response, user)
     return AuthOut(user=UserOut.model_validate(user), csrf_token=csrf)
+
+
+def _workspace_login(
+    payload: LoginIn,
+    request: Request,
+    response: Response,
+    db: Session,
+    account_type: str,
+) -> AuthOut:
+    from app.core.rate_limit import limit_auth
+    from app.core.utils import utcnow
+
+    limit_auth(request)
+    user = db.query(User).filter(User.email == payload.email.lower().strip()).first()
+    if not user or not verify_password(user.password_hash, payload.password):
+        raise Unauthorized("Invalid email or password")
+    if not user.is_active:
+        raise Unauthorized("This account is disabled")
+    if account_type == "brand":
+        authorized = user.account_type == "brand" or user.role == "seller"
+    else:
+        has_profile = db.query(CreatorProfile.id).filter(CreatorProfile.user_id == user.id).first()
+        authorized = (
+            user.account_type == "creator"
+            or (user.account_type != "brand" and has_profile is not None)
+        )
+    if not authorized:
+        raise Unauthorized(f"This account is not registered for the {account_type.title()} workspace")
+    user.last_login_at = utcnow()
+    db.commit()
+    csrf = _set_auth(response, user)
+    return AuthOut(user=UserOut.model_validate(user), csrf_token=csrf)
+
+
+@router.post("/brand/login", response_model=AuthOut)
+def login_brand(
+    payload: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)
+):
+    return _workspace_login(payload, request, response, db, "brand")
+
+
+@router.post("/creator/login", response_model=AuthOut)
+def login_creator(
+    payload: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)
+):
+    return _workspace_login(payload, request, response, db, "creator")
+
+
+@router.post("/password-reset/request")
+def request_password_reset(
+    payload: PasswordResetRequestIn,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    from app.core.rate_limit import limit_auth
+    from app.core.utils import utcnow
+
+    limit_auth(request)
+    if not settings.smtp_host:
+        raise AppError(503, "email_unavailable", "Password recovery email is not configured")
+    user = db.query(User).filter(User.email == payload.email.lower().strip()).first()
+    if not user or not user.is_active:
+        return {"message": "If the account exists, password recovery instructions have been sent."}
+
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id,
+        PasswordResetToken.used_at.is_(None),
+    ).update({"used_at": utcnow()})
+    db.add(PasswordResetToken(
+        token_hash=token_hash,
+        user_id=user.id,
+        expires_at=utcnow() + timedelta(minutes=30),
+    ))
+    db.commit()
+
+    reset_url = (
+        f"{settings.creator_frontend_url.rstrip('/')}/auth/reset?token={quote(token)}"
+    )
+    message = EmailMessage()
+    message["Subject"] = "Reset your MinuteWay password"
+    message["From"] = settings.smtp_from
+    message["To"] = user.email
+    message.set_content(
+        f"Use this link within 30 minutes to reset your MinuteWay password:\n\n{reset_url}\n"
+    )
+    try:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
+            smtp.starttls()
+            if settings.smtp_user:
+                smtp.login(settings.smtp_user, settings.smtp_password)
+            smtp.send_message(message)
+    except (OSError, smtplib.SMTPException) as exc:
+        db.query(PasswordResetToken).filter(
+            PasswordResetToken.token_hash == token_hash
+        ).delete()
+        db.commit()
+        raise AppError(503, "email_delivery_failed", "Could not deliver password recovery email") from exc
+    return {"message": "If the account exists, password recovery instructions have been sent."}
+
+
+@router.post("/password-reset/confirm")
+def confirm_password_reset(payload: PasswordResetConfirmIn, db: Session = Depends(get_db)):
+    from app.core.utils import utcnow
+
+    token_hash = hashlib.sha256(payload.token.encode()).hexdigest()
+    token_row = db.get(PasswordResetToken, token_hash)
+    now = utcnow()
+    expires_at = token_row.expires_at if token_row else None
+    if expires_at and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if not token_row or token_row.used_at or not expires_at or expires_at <= now:
+        raise Unauthorized("Password reset link is invalid or expired")
+    user = db.get(User, token_row.user_id)
+    if not user or not user.is_active:
+        raise Unauthorized("Password reset link is invalid or expired")
+    user.password_hash = hash_password(payload.new_password)
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id,
+        PasswordResetToken.used_at.is_(None),
+    ).update({"used_at": now})
+    audit.record(db, user, "auth.password_reset", "user", user.id)
+    db.commit()
+    return {"message": "Password updated. You can now sign in."}
 
 
 @router.post("/logout")

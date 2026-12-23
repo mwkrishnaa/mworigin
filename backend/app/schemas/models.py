@@ -92,12 +92,22 @@ class LoginIn(BaseModel):
     password: str
 
 
+class PasswordResetRequestIn(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirmIn(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class UserOut(ORMModel):
     id: str
     email: EmailStr
     name: str
     phone: str
     role: str
+    account_type: str
     is_active: bool
     created_at: datetime
 
@@ -723,6 +733,11 @@ class ProductOut(ORMModel):
 class CreatorRateIn(BaseModel):
     deliverable: str = Field(min_length=2, max_length=80)
     rate_paise: int = Field(ge=0, le=100_000_000_000)
+    delivery_days: int = Field(default=7, ge=1, le=365)
+    revision_count: int = Field(default=1, ge=0, le=20)
+    usage_rights: str = Field(default="", max_length=300)
+    exclusivity: str = Field(default="", max_length=300)
+    add_ons: list[str] = Field(default_factory=list, max_length=20)
 
 
 class CreatorPlatformIn(BaseModel):
@@ -765,12 +780,56 @@ class CreatorPlatformIn(BaseModel):
 
 class CreatorProfileIn(BaseModel):
     display_name: str = Field(min_length=2, max_length=120)
+    username: str | None = Field(default=None, min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9._-]+$")
     bio: str = Field(default="", max_length=3000)
     category: str = Field(min_length=2, max_length=120)
     location: str = Field(default="", max_length=100)
+    state: str = Field(default="", max_length=100)
+    country: str = Field(default="India", max_length=100)
+    phone: str = Field(default="", max_length=20)
+    languages: list[str] = Field(default_factory=list, max_length=20)
+    interests: list[str] = Field(default_factory=list, max_length=30)
+    profile_image_path: str = Field(default="", max_length=300)
+    website_url: str = Field(default="", max_length=500)
+    availability: Literal["available", "limited", "unavailable"] = "available"
+    onboarding_completed: bool = False
     portfolio_url: str = Field(default="", max_length=500)
     platforms: list[CreatorPlatformIn] = Field(default_factory=list, max_length=10)
     is_discoverable: bool = True
+
+    @field_validator("portfolio_url")
+    @classmethod
+    def valid_portfolio_url(cls, value: str) -> str:
+        if not value:
+            return value
+        parsed = urlparse(value.strip())
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Portfolio URL must use HTTPS")
+        return value.strip()
+
+
+class CreatorAnalyticsSharingIn(BaseModel):
+    enabled: bool
+
+
+class CreatorRegisterIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    name: str = Field(min_length=2, max_length=120)
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[a-zA-Z0-9._-]+$")
+    bio: str = Field(default="", max_length=3000)
+    category: str = Field(min_length=2, max_length=120)
+    location: str = Field(default="", max_length=100)
+    state: str = Field(default="", max_length=100)
+    country: str = Field(default="India", max_length=100)
+    phone: str = Field(default="", max_length=20)
+    languages: list[str] = Field(default_factory=list, max_length=20)
+    interests: list[str] = Field(default_factory=list, max_length=30)
+    profile_image_path: str = Field(default="", max_length=300)
+    website_url: str = Field(default="", max_length=500)
+    availability: Literal["available", "limited", "unavailable"] = "available"
+    portfolio_url: str = Field(default="", max_length=500)
+    platforms: list[CreatorPlatformIn] = Field(default_factory=list, max_length=10)
 
     @field_validator("portfolio_url")
     @classmethod
@@ -829,7 +888,42 @@ class BrandAccountCreateIn(BaseModel):
     description: str = Field(default="", max_length=5000)
     website_url: str = Field(default="", max_length=500)
     city: str = Field(default="", max_length=100)
+    state: str = Field(default="", max_length=100)
+    country: str = Field(default="India", max_length=100)
+    phone: str = Field(default="", max_length=20)
+    category: str = Field(default="", max_length=120)
+    logo_path: str = Field(default="", max_length=300)
+    onboarding_completed: bool = False
     registration_reference: str = Field(default="", max_length=120)
+
+    @field_validator("website_url")
+    @classmethod
+    def valid_brand_website(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            return value
+        parsed = urlparse(value)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Brand website must be a public HTTPS URL")
+        return value
+
+
+class BrandRegisterIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(default="", max_length=20)
+    company_name: str = Field(min_length=2, max_length=160)
+    business_type: Literal["brand", "manufacturer", "distributor", "retailer", "agency", "other"] = "brand"
+    description: str = Field(default="", max_length=5000)
+    website_url: str = Field(default="", max_length=500)
+    city: str = Field(default="", max_length=100)
+    state: str = Field(default="", max_length=100)
+    country: str = Field(default="India", max_length=100)
+    phone: str = Field(default="", max_length=20)
+    category: str = Field(default="", max_length=120)
+    logo_path: str = Field(default="", max_length=300)
+    registration_reference: str = Field(min_length=2, max_length=120)
 
     @field_validator("website_url")
     @classmethod
@@ -851,6 +945,12 @@ class BrandAccountOut(BaseModel):
     description: str
     website_url: str
     city: str
+    state: str = ""
+    country: str = "India"
+    phone: str = ""
+    category: str = ""
+    logo_path: str = ""
+    onboarding_completed: bool = False
     seller_id: str | None
     verification_status: str
     verification_note: str
@@ -860,6 +960,26 @@ class BrandAccountOut(BaseModel):
 class BrandAccountReviewIn(BaseModel):
     action: Literal["verify", "reject"]
     note: str = Field(default="", max_length=1000)
+
+
+class BrandMembershipInviteIn(BaseModel):
+    email: EmailStr
+    role: Literal["admin", "campaign_manager", "creator_manager", "finance", "analyst", "viewer"] = "viewer"
+
+
+class BrandMembershipUpdateIn(BaseModel):
+    role: Literal["admin", "campaign_manager", "creator_manager", "finance", "analyst", "viewer"] | None = None
+    status: Literal["active", "revoked"] | None = None
+
+
+class BrandMembershipOut(BaseModel):
+    id: str
+    user_id: str
+    name: str
+    email: str
+    role: str
+    status: str
+    created_at: datetime
 
 
 class BrandCampaignIn(BaseModel):
@@ -878,6 +998,11 @@ class BrandCampaignIn(BaseModel):
     target_city: str = Field(default="", max_length=100)
     target_category: str = Field(default="", max_length=120)
     target_interests: list[str] = Field(default_factory=list, max_length=20)
+    target_state: str = Field(default="", max_length=100)
+    target_country: str = Field(default="India", max_length=100)
+    target_languages: list[str] = Field(default_factory=list, max_length=20)
+    target_age_groups: list[str] = Field(default_factory=list, max_length=20)
+    deliverables: list[str] = Field(default_factory=list, max_length=30)
     creator_required: bool = False
     budget_paise: int = Field(default=0, ge=0, le=100_000_000_000)
     creator_budget_paise: int = Field(default=0, ge=0, le=100_000_000_000)
@@ -1048,6 +1173,7 @@ class EnquiryCreateIn(BaseModel):
     payment_terms_preference: str = Field(default="", max_length=120)
     delivery_preference: str = Field(default="", max_length=120)
     idempotency_key: str = Field(min_length=8, max_length=80)
+    ad_click_id: str = Field(default="", max_length=36)
 
     @field_validator("enquiry_type")
     @classmethod
@@ -1478,6 +1604,99 @@ class LeadOut(ORMModel):
     product_name: str
     product_external_id: str
     status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class CrmCustomerOut(ORMModel):
+    id: str
+    seller_id: str
+    customer_user_id: str | None
+    name: str
+    email: str
+    phone: str
+    company: str
+    channel: str
+    lead_status: str
+    source_lead_id: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class CrmCustomerDetailOut(CrmCustomerOut):
+    enquiry_count: int = 0
+    quotation_count: int = 0
+    order_count: int = 0
+    follow_up_count: int = 0
+
+
+class CrmFollowUpIn(BaseModel):
+    customer_id: str = Field(min_length=36, max_length=36)
+    enquiry_id: str | None = Field(default=None, max_length=36)
+    order_id: str | None = Field(default=None, max_length=36)
+    title: str = Field(min_length=2, max_length=200)
+    note: str = Field(default="", max_length=4000)
+    due_at: datetime
+
+
+class InstagramConnectionIn(BaseModel):
+    instagram_account_id: str = Field(min_length=1, max_length=200)
+    page_id: str = Field(default="", max_length=200)
+    username: str = Field(default="", max_length=100)
+    access_token: str = Field(min_length=20, max_length=8000)
+
+
+class InstagramConnectionOut(ORMModel):
+    id: str
+    instagram_account_id: str
+    page_id: str
+    username: str
+    scopes: list[str]
+    status: str
+    expires_at: datetime | None
+    last_error: str
+    connected_at: datetime | None
+    created_at: datetime
+
+
+class ChannelMessageOut(ORMModel):
+    id: str
+    provider_message_id: str
+    direction: str
+    sender_external_id: str
+    recipient_external_id: str
+    body: str
+    media: list
+    status: str
+    provider_timestamp: datetime | None
+    created_at: datetime
+
+
+class ChannelConversationOut(ORMModel):
+    id: str
+    customer_id: str | None
+    provider: str
+    external_thread_id: str
+    participant_external_id: str
+    participant_name: str
+    status: str
+    unread_count: int
+    last_message_at: datetime | None
+    messages: list[ChannelMessageOut] = Field(default_factory=list)
+
+
+class CrmFollowUpOut(ORMModel):
+    id: str
+    seller_id: str
+    customer_id: str
+    enquiry_id: str | None
+    order_id: str | None
+    title: str
+    note: str
+    due_at: datetime
+    status: str
+    assigned_user_id: str | None
+    completed_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -1958,6 +2177,8 @@ class OrderOut(ORMModel):
     notes: str
     internal_notes: str
     source: str
+    attribution: dict = Field(default_factory=dict)
+    idempotency_key: str = ""
     website_slug: str = ""
     website_name: str = ""
     seller_name: str = ""
@@ -2061,6 +2282,8 @@ class PublicOrderCreateIn(BaseModel):
     handoff_token: str | None = Field(default=None, max_length=48)
     visitor_id: str = Field(default="", max_length=48)
     extension_data: dict = Field(default_factory=dict)
+    idempotency_key: str = Field(default="", max_length=80)
+    ad_click_id: str = Field(default="", max_length=36)
 
     @field_validator("customer_email")
     @classmethod
@@ -2104,6 +2327,7 @@ class ExternalCheckoutIn(BaseModel):
     variant_id: str | None = Field(default=None, max_length=36)
     product_id: str | None = Field(default=None, max_length=36)
     return_url: str | None = Field(default=None, max_length=500)
+    ad_click_id: str = Field(default="", max_length=36)
 
     @field_validator("return_url")
     @classmethod

@@ -13,7 +13,7 @@ export default function SiteAccount() {
     slug ? `/public/sites/${slug}` : null,
   )
   const { data: orders, loading: ordersLoading, error: ordersError } = useApi<Page<Order>>(
-    slug && user?.role === 'customer' ? `/public/sites/${slug}/orders?page_size=50` : null,
+    slug && user?.role === 'customer' && user.account_type === 'customer' ? `/public/sites/${slug}/orders?page_size=50` : null,
     [user?.id, slug],
   )
 
@@ -31,7 +31,7 @@ export default function SiteAccount() {
   const primary = website.theme?.primary_color || '#143c6b'
   const background = website.theme?.background_color || '#f4f4f4'
 
-  if (user.role !== 'customer') {
+  if (user.role !== 'customer' || user.account_type !== 'customer') {
     return (
       <div className="site-shell" style={{ background }}>
         <header className="site-header-bar">

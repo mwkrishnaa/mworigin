@@ -49,3 +49,4 @@ service-account*.json
 
 # Logs
 *.log
+uploads/

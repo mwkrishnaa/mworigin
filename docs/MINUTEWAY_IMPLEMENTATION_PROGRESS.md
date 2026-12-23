@@ -19,9 +19,9 @@
   verified before this work in the isolated development environment.
 - An isolated development database was used for local acceptance; the runtime database and
   acceptance data are intentionally excluded from the repository transfer.
-- Current Alembic revision: `collab002 (head)`. The additive deliverable lineage
-  migration was applied only to the isolated development database; no production
-  database was migrated.
+- Historical Phase 2 baseline revision: `collab002`. The current repository head is
+  `brandcreator005`; the full chain was also applied to a disposable SQLite database during the
+  continuation documented below. No production database was migrated.
 - Existing Seller Commerce and Brand regression flows remain covered by the backend
   suite; no production configuration was changed.
 
@@ -186,3 +186,89 @@ advisory), backend suite **58 passed**, sitemap XML valid and `git diff --check`
 anonymous browser checks, `/auth/me` returned expected `401` responses; public page rendering and
 route metadata succeeded. A disposable SQLite database under `/tmp` was used for browser testing;
 no repository or production database was migrated for this website task.
+
+## Brand/Creator workspace continuation (2026-12-21)
+
+### Implemented
+
+- [x] Persisted Brand/Creator account types separately from the existing marketplace `User.role`;
+      added Creator usernames and role-specific registration/login APIs while retaining the shared
+      identity and secure cookie/session architecture.
+- [x] Account-aware workspace redirects/navigation and backend Brand/Creator restrictions,
+      including denial of customer-only buyer operations to these account types.
+- [x] Added single-use, expiring password-reset tokens stored as hashes; delivery requires SMTP
+      configuration and is reported as unavailable when SMTP is not configured.
+- [x] Added backend Creator discovery filters and Brand-owned Creator shortlists.
+- [x] Added campaign editing with review-state reset, persisted workspace notifications/read state,
+      record-based campaign activity counts, and collaboration completion after all latest
+      deliverables have approval. Deliverable revision lineage remains preserved.
+- [x] Added migration revisions `brandcreator003` (workspace identities),
+      `brandcreator004` (password recovery) and `brandcreator005` (Creator shortlists).
+- [x] Updated Brand and Creator registration screens, password recovery, workspace notification
+      access, Creator discovery/shortlisting and campaign controls.
+
+### Verification
+
+- [x] Full backend suite: **63 passed**.
+- [x] Focused auth, collaboration and Creator Social suites passed.
+- [x] Frontend suite: **6 passed**.
+- [x] TypeScript check and production build passed; Vite reports the existing >500 KB bundle
+      advisory.
+- [x] Full Alembic chain upgraded cleanly to `brandcreator005` in a disposable SQLite database.
+- [x] `git diff --check` passed.
+
+### Still incomplete
+
+- [ ] Invitation delivery for accounts that do not already exist in MinuteWay; current team invites
+      require an existing account and are delivered through the workspace notification panel.
+- [ ] Full workspace-page coverage for messaging, deliverables/content review, Creator settings,
+      performance reporting and analytics; existing shared workflows are not a substitute for every
+      requested dedicated screen.
+- [ ] Browser-level acceptance of the newly added registration, password-reset, shortlist and
+      collaboration-completion journeys.
+- [ ] Real authorized Meta/Instagram integration, platform metrics, and advanced matching/
+      attribution/promotions roadmap work remain unavailable or unimplemented.
+- [ ] Full completion of all seven requested product phases is not claimed. The remaining roadmap
+      in this document continues to apply.
+
+## Brand team membership continuation
+
+### Implemented
+
+- [x] Existing MinuteWay accounts can be invited to a Brand workspace with
+      `admin`, `campaign_manager`, `analyst` or `viewer` roles.
+- [x] Persisted membership states support `invited`, `active`, `declined` and
+      `revoked`, including accept/decline, role update and revoke APIs.
+- [x] Owner/admin permission checks, audit records and workspace notifications
+      protect membership actions.
+- [x] Dedicated `/brand/team` UI displays pending invitations and team members.
+- [x] Brand collaboration UI exposes the backend completion action once every latest
+      deliverable is approved.
+
+### Verification
+
+- [x] Focused Brand auth, team, collaboration and Creator Social suites pass.
+- [x] Frontend TypeScript and production build pass.
+
+## Complete Brand/Creator redesign foundation
+
+### Implemented
+
+- [x] Added dedicated `/brand/dashboard`, `/brand/onboarding` and `/creator/dashboard`,
+      `/creator/onboarding` route surfaces with real data hooks.
+- [x] Expanded Brand and Creator canonical profile fields for location, state, country,
+      language, interests, availability, phone, website and onboarding state.
+- [x] Added Creator rate-card delivery, revision, usage, exclusivity and add-on fields.
+- [x] Added Brand discovery filters for state, country, language, audience location,
+      follower range and availability.
+- [x] Added a guided seven-step campaign builder shell, audience/deliverable fields and
+      campaign cancellation.
+- [x] Added separate Brand navigation and Creator navigation with the requested workspace
+      information architecture and aliases.
+- [x] Added `brandcreator006` for expanded workspace profile and campaign targeting fields.
+
+### Verification
+
+- [x] Full backend suite passed.
+- [x] Frontend tests and production build passed.
+- [x] Migration chain upgrades to `brandcreator006` on disposable SQLite.

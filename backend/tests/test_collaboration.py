@@ -1,5 +1,12 @@
 from tests.conftest import auth_headers, create_product, make_admin, register
-from app.models import Seller
+from app.models import (
+    CreatorMetricSnapshot,
+    CreatorPost,
+    CreatorProfile,
+    CreatorSocialConnection,
+    Notification,
+    Seller,
+)
 
 
 def _creator_profile(client, headers, name="Creator One"):
@@ -22,6 +29,72 @@ def _creator_profile(client, headers, name="Creator One"):
     )
 
 
+def test_brand_creator_analytics_and_verified_follower_filter_require_consent_and_scope(client, db):
+    brand = register(client, role="seller", business_name="Consent Brand", seller_type="manufacturer")
+    creator = register(client, name="Shared Analytics Creator")
+    brand_headers = auth_headers(brand["id"], "seller")
+    creator_headers = auth_headers(creator["id"])
+    profile_response = _creator_profile(client, creator_headers, name="Shared Analytics Creator")
+    assert profile_response.status_code == 200
+    profile = db.query(CreatorProfile).filter(CreatorProfile.user_id == creator["id"]).one()
+    connection = CreatorSocialConnection(
+        id="brand-shared-analytics-connection",
+        user_id=creator["id"],
+        provider="instagram",
+        external_user_id="ig-brand-shared",
+        username="shared_creator",
+        scopes=["instagram_business_basic", "instagram_business_manage_insights"],
+        token_ciphertext="encrypted-only",
+        status="connected",
+    )
+    db.add(connection)
+    db.flush()
+    db.add(CreatorMetricSnapshot(
+        id="brand-shared-analytics-snapshot",
+        creator_profile_id=profile.id,
+        social_connection_id=connection.id,
+        metric="instagram_followers",
+        value=5200,
+        source="meta_api",
+    ))
+    db.commit()
+    analytics_url = f"/api/v1/brand/creators/{profile.id}/analytics"
+
+    assert client.get(analytics_url, headers=brand_headers).status_code == 403
+    not_shared = client.get(
+        "/api/v1/brand/creators?min_verified_followers=5000",
+        headers=brand_headers,
+    )
+    assert not_shared.status_code == 200
+    assert not_shared.json()["total"] == 0
+
+    consent = client.put(
+        "/api/v1/creator/analytics-sharing",
+        headers=creator_headers,
+        json={"enabled": True},
+    )
+    assert consent.status_code == 200
+    shared = client.get(analytics_url, headers=brand_headers)
+    assert shared.status_code == 200
+    assert shared.json()["metrics"][0]["value"] == 5200
+    filtered = client.get(
+        "/api/v1/brand/creators?min_verified_followers=5000",
+        headers=brand_headers,
+    )
+    assert filtered.status_code == 200
+    assert filtered.json()["items"][0]["verified_followers"] == 5200
+
+    connection.scopes = ["instagram_business_basic"]
+    db.commit()
+    no_permission = client.get(analytics_url, headers=brand_headers)
+    assert no_permission.status_code == 200
+    assert no_permission.json()["available"] is False
+    assert client.get(
+        "/api/v1/brand/creators?min_verified_followers=5000",
+        headers=brand_headers,
+    ).json()["total"] == 0
+
+
 def test_collaboration_campaign_review_and_promotion_flow(client, db):
     seller_user = register(
         client,
@@ -42,10 +115,42 @@ def test_collaboration_campaign_review_and_promotion_flow(client, db):
     profile = _creator_profile(client, creator_headers)
     assert profile.status_code == 200, profile.text
     assert profile.json()["audience_source"] == "self_reported"
+    db.add(CreatorPost(
+        id="creator-search-approved-reel",
+        creator_id=profile.json()["id"],
+        content_type="reel",
+        media_url="https://example.com/approved-reel.mp4",
+        status="approved",
+        visibility="public",
+    ))
+    db.commit()
 
     discovery = client.get("/api/v1/brand/creators?category=toy", headers=seller_headers)
     assert discovery.status_code == 200, discovery.text
     assert discovery.json()["items"][0]["id"] == profile.json()["id"]
+    username_content_filter = client.get(
+        "/api/v1/brand/creators?q=creator-one&content_type=reel",
+        headers=seller_headers,
+    )
+    assert username_content_filter.status_code == 200
+    assert username_content_filter.json()["total"] == 1
+    shortlisted = client.post(
+        f"/api/v1/brand/creators/{profile.json()['id']}/shortlist",
+        headers=seller_headers,
+    )
+    assert shortlisted.status_code == 201
+    assert client.get(
+        "/api/v1/brand/creators",
+        headers=seller_headers,
+    ).json()["items"][0]["is_shortlisted"] is True
+    assert client.get(
+        "/api/v1/brand/creators/shortlist",
+        headers=seller_headers,
+    ).json()[0]["id"] == profile.json()["id"]
+    assert client.delete(
+        f"/api/v1/brand/creators/{profile.json()['id']}/shortlist",
+        headers=seller_headers,
+    ).json()["is_shortlisted"] is False
 
     campaign = client.post(
         "/api/v1/brand/campaigns",
@@ -63,6 +168,9 @@ def test_collaboration_campaign_review_and_promotion_flow(client, db):
     )
     assert campaign.status_code == 201, campaign.text
     campaign_id = campaign.json()["id"]
+    analytics_before = client.get("/api/v1/brand/analytics", headers=seller_headers)
+    assert analytics_before.status_code == 200
+    assert analytics_before.json()["campaigns_total"] == 1
     assert campaign.json()["status"] == "pending_review"
     assert campaign.json()["brand_account_id"]
     assert campaign.json()["creator_budget_paise"] == 125000
@@ -88,6 +196,11 @@ def test_collaboration_campaign_review_and_promotion_flow(client, db):
     )
     assert applied.status_code == 201, applied.text
     collaboration_id = applied.json()["id"]
+    application_notice = db.query(Notification).filter(
+        Notification.user_id == seller_user["id"],
+        Notification.type == "collaboration.application",
+    ).one()
+    assert application_notice.link == "/brand/campaigns"
 
     creator_response = client.post(
         f"/api/v1/brand/collaborations/{collaboration_id}/respond",
@@ -374,8 +487,107 @@ def test_external_brand_verification_and_campaign_without_seller(client, db):
     assert campaign.status_code == 201, campaign.text
     assert campaign.json()["seller_id"] is None
     assert campaign.json()["brand_account_id"] == account["id"]
+    edited = client.put(
+        f"/api/v1/brand/campaigns/{campaign.json()['id']}",
+        headers=headers,
+        json={
+            "brand_account_id": account["id"],
+            "title": "Brand launch revised",
+            "brief": "Introduce the new toy range with a short video.",
+        },
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["title"] == "Brand launch revised"
+    assert edited.json()["status"] == "pending_review"
     assert client.get(
         "/api/v1/brand/campaigns",
         headers=auth_headers(register(client, role="customer")["id"]),
         params={"brand_account_id": account["id"]},
     ).status_code == 404
+
+
+def test_collaboration_completion_requires_final_approved_deliverable(client, db):
+    seller_user = register(
+        client,
+        role="seller",
+        business_name="Completion Brand",
+        seller_type="retailer",
+        phone="9000000304",
+    )
+    db.query(Seller).filter(Seller.user_id == seller_user["id"]).update(
+        {"verification_status": "verified"}
+    )
+    db.commit()
+    brand_headers = auth_headers(seller_user["id"], "seller")
+    campaign = client.post(
+        "/api/v1/brand/campaigns",
+        headers=brand_headers,
+        json={"title": "Completion campaign", "brief": "Create a useful campaign video."},
+    ).json()
+    admin = make_admin(db)
+    admin_headers = auth_headers(admin.id, "admin")
+    assert client.post(
+        f"/api/v1/admin/campaigns/{campaign['id']}/review",
+        headers=admin_headers,
+        json={"action": "approve", "note": "Approved"},
+    ).status_code == 200
+    assert client.post(
+        f"/api/v1/brand/campaigns/{campaign['id']}/activate",
+        headers=brand_headers,
+    ).status_code == 200
+
+    creator_user = register(client, name="Completion Creator")
+    creator_headers = auth_headers(creator_user["id"])
+    assert _creator_profile(client, creator_headers).status_code == 200
+    collaboration = client.post(
+        f"/api/v1/creator/campaigns/{campaign['id']}/apply",
+        headers=creator_headers,
+        json={"message": "I can produce the campaign video."},
+    ).json()
+    collaboration_id = collaboration["id"]
+    assert client.post(
+        f"/api/v1/brand/collaborations/{collaboration_id}/respond",
+        headers=brand_headers,
+        json={"action": "accept"},
+    ).status_code == 200
+    assert client.patch(
+        f"/api/v1/brand/collaborations/{collaboration_id}/agreement",
+        headers=brand_headers,
+        json={"agreed_amount_paise": 10000},
+    ).status_code == 200
+    assert client.post(
+        f"/api/v1/creator/collaborations/{collaboration_id}/agreement",
+        headers=creator_headers,
+        json={"action": "accept"},
+    ).status_code == 200
+    deliverable = client.post(
+        f"/api/v1/creator/collaborations/{collaboration_id}/deliverables",
+        headers=creator_headers,
+        json={
+            "platform": "youtube",
+            "content_url": "https://youtube.com/watch?v=abc123",
+        },
+    ).json()
+    premature = client.post(
+        f"/api/v1/brand/collaborations/{collaboration_id}/complete",
+        headers=brand_headers,
+    )
+    assert premature.status_code == 422
+    approved = client.post(
+        f"/api/v1/brand/deliverables/{deliverable['id']}/review",
+        headers=brand_headers,
+        json={"action": "approve"},
+    )
+    assert approved.status_code == 200
+    completed = client.post(
+        f"/api/v1/brand/collaborations/{collaboration_id}/complete",
+        headers=brand_headers,
+    )
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "completed"
+    creator_notice = client.get(
+        "/api/v1/workspace/notifications",
+        headers=creator_headers,
+    )
+    assert creator_notice.status_code == 200
+    assert any(item["type"] == "collaboration.completed" for item in creator_notice.json())

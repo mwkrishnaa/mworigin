@@ -17,7 +17,7 @@ export function SellerCardView({ seller }: { seller: Seller }) {
       </div>
       <div className="row">
         <VerifiedBadge seller={seller} />
-        {seller.is_sponsored ? <span className="badge badge-amber">Sponsored</span> : null}
+        {seller.is_sponsored ? <span className="badge badge-amber">Featured</span> : null}
         {seller.plan && seller.plan !== 'free' ? <span className="badge">{seller.plan}</span> : null}
       </div>
       <div className="product-meta">

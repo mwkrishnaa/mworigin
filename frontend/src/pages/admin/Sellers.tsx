@@ -105,7 +105,7 @@ export default function AdminSellers() {
                   <td>
                     <div className="row">
                       <span className="badge">{seller.plan || 'free'}</span>
-                      {seller.is_sponsored ? <span className="badge badge-amber">Sponsored</span> : null}
+                      {seller.is_sponsored ? <span className="badge badge-amber">Featured</span> : null}
                     </div>
                   </td>
                   <td>{seller.product_count}</td>
@@ -113,7 +113,7 @@ export default function AdminSellers() {
                   <td>
                     <div className="row">
                       <button className="btn btn-ghost btn-sm" onClick={() => void setPlan(seller, seller.plan === 'premium' ? 'free' : 'premium', seller.is_sponsored)}>{seller.plan === 'premium' ? 'Downgrade' : 'Premium'}</button>
-                      <button className="btn btn-ghost btn-sm" onClick={() => void setPlan(seller, seller.plan, !seller.is_sponsored)}>{seller.is_sponsored ? 'Unsponsor' : 'Sponsor'}</button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => void setPlan(seller, seller.plan, !seller.is_sponsored)}>{seller.is_sponsored ? 'Remove feature' : 'Feature'}</button>
                       {seller.status === 'suspended' ? (
                         <button className="btn btn-ghost btn-sm" onClick={() => void setSellerStatus(seller, 'active')}>Reactivate</button>
                       ) : (

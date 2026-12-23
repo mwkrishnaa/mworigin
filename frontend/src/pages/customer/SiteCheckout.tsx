@@ -4,6 +4,7 @@ import { ErrorNote, PageLoader } from '../../components/ui'
 import { api } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
 import { formatINR } from '../../lib/format'
+import { clearAdClick, currentAdClickId } from '../../lib/ads'
 import { useSiteCart } from '../../lib/siteCart'
 import { getVisitorId, trackSiteVisit } from '../../lib/siteVisits'
 import type { PublicCheckout, PublicOrder, PublicWebsite } from '../../lib/types'
@@ -105,7 +106,9 @@ export default function SiteCheckout() {
         items: lines.map((line) => ({ product_id: line.product_id, quantity: line.quantity })),
         handoff_token: handoff || null,
         visitor_id: getVisitorId(),
+        ad_click_id: currentAdClickId(),
       })
+      clearAdClick()
       cart.clear()
       window.localStorage.setItem(`mw_order_${slug}`, result.order.public_token)
       navigate(`/site/${slug}/order/${result.order.public_token}`)
@@ -119,7 +122,7 @@ export default function SiteCheckout() {
   if (loading || authLoading) return <div className="container section"><PageLoader /></div>
   if (loadError || !website) return <div className="container section"><ErrorNote message={loadError ?? 'Website not found'} /></div>
 
-  if (user && user.role !== 'customer') {
+  if (user && (user.role !== 'customer' || user.account_type !== 'customer')) {
     return (
       <div className="container section">
         <div className="breadcrumbs"><Link to={`/site/${slug}`}>{website.website.name}</Link> / Checkout</div>

@@ -27,16 +27,19 @@ export function SuccessNote({ message }: { message?: string | null }) {
 
 export function EmptyState({
   title,
+  description,
   children,
   action,
 }: {
   title: string
+  description?: React.ReactNode
   children?: React.ReactNode
   action?: React.ReactNode
 }) {
   return (
     <div className="empty">
       <strong>{title}</strong>
+      {description ? <div className="small muted">{description}</div> : null}
       {children}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>
